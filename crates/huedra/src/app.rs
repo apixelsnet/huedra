@@ -17,6 +17,7 @@ use huedra_core::engine::{
     Action, Engine, Mode, Note, NoteKind, Outcome, Phase, Status, Target, Trigger, TriggerId,
 };
 use huedra_core::files;
+use huedra_core::gameinfo::CacheReader;
 use huedra_core::graphics;
 use huedra_core::icon::TrayIcon;
 use huedra_core::ipc::{DisplayReport, HistoryEntry, HistoryKind, Request, Response, StatusReport};
@@ -131,6 +132,9 @@ pub fn run(start: TrayStart) -> anyhow::Result<()> {
 struct App {
     paths: Locations,
     config: Config,
+    /// The PCGamingWiki cache the settings window keeps, read only for
+    /// games that follow "Include games that support HDR".
+    wiki: CacheReader,
     library: Library,
     engine: Engine,
     tracker: Tracker,
@@ -293,6 +297,7 @@ impl App {
             displays_missing: display_problem.is_some(),
             modes_due: false,
             mode_tries: BTreeMap::new(),
+            wiki: CacheReader::new(paths.game_info.clone()),
             paths,
             config,
             engine,
@@ -497,7 +502,7 @@ impl App {
     fn start_game(&mut self, host: &EventLoop, now: Instant, pid: Pid, game: &Game) {
         // A game is followed when it changes HDR, uses its own color
         // profiles, or both.
-        let trigger = self.config.trigger_for(game);
+        let trigger = self.config.trigger_for(game, || self.wiki.hdr(&game.id));
         let colors = self.config.color_profiles(&game.id).is_some()
             || self
                 .config
@@ -1387,10 +1392,10 @@ impl App {
         games: Vec<GameId>,
     ) {
         for game in self.early_starts.reports(launcher, games, now) {
-            let trigger = self
-                .library
-                .get(&game)
-                .and_then(|game| self.config.early_start_trigger(game));
+            let trigger = self.library.get(&game).and_then(|game| {
+                self.config
+                    .early_start_trigger(game, || self.wiki.hdr(&game.id))
+            });
             if let Some(mut trigger) = trigger {
                 self.early_starts.started(launcher, game.clone());
                 trigger.target = self.main_target();
@@ -1536,7 +1541,9 @@ impl App {
             }
             return;
         }
-        self.edit_config(|c| c.game_mut(&GameId::from_raw(id.as_str())).hdr = GameHdr::DoNotChange);
+        self.edit_config(|c| {
+            c.game_mut(&GameId::from_raw(id.as_str())).hdr = Some(GameHdr::DoNotChange)
+        });
         self.log_line(&format!(
             "{label}: HDR will no longer be changed for this game."
         ));

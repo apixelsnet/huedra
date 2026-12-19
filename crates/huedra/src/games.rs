@@ -3,7 +3,8 @@
 
 use std::time::Instant;
 
-use huedra_core::config::{Config, GameHdr};
+use huedra_core::config::Config;
+use huedra_core::gameinfo::{Cache, WikiHdr};
 use huedra_core::library;
 use huedra_core::locations::Locations;
 use huedra_win::stores;
@@ -12,6 +13,7 @@ use huedra_win::stores;
 pub fn run() -> anyhow::Result<()> {
     let locations = Locations::resolve()?;
     let config = Config::load(&locations.config).unwrap_or_default();
+    let wiki = Cache::load(&locations.game_info);
     let started = Instant::now();
     let mut games = config.manual_games();
     games.extend(stores::scan());
@@ -24,15 +26,19 @@ pub fn run() -> anyhow::Result<()> {
         .max()
         .unwrap_or(0);
     for game in &games {
-        let hdr = config
-            .game(&game.id)
-            .map(|s| s.hdr)
-            .unwrap_or(GameHdr::EnableWhileRunning);
+        let hdr = config.game_hdr(&game.id, || {
+            wiki.get(&game.id).map_or(WikiHdr::Unknown, |i| i.hdr)
+        });
+        let choice = if hdr.own {
+            hdr.hdr.label().to_owned()
+        } else {
+            format!("{} (default)", hdr.hdr.label())
+        };
         println!(
-            "{:width$}  {:14}  {:20}  {}",
+            "{:width$}  {:14}  {:25}  {}",
             game.name,
             game.store.label(),
-            hdr.label(),
+            choice,
             game.install_dir
         );
     }

@@ -170,17 +170,27 @@ export component SettingsWindow inherits Window {
 
     // Games
     in property <[GameRow]> games;
+    // The stores that have games, "All" first (the setup's summary).
     in property <[StoreChip]> chips;
-    in property <[StoreChip]> cue-chips;
+    // The Games page's views and store menu.
+    in property <[StoreChip]> view-tabs;
+    in property <int> view-index;
+    in property <string> view: "all";
+    in property <[string]> store-options;
+    in property <int> store-index;
     in property <int> suggest-count;
+    in property <int> own-count;
     in-out property <bool> games-grid;
-    in property <string> filter: "all";
     in property <int> game-total;
     in property <[GameDetail]> details;
     in property <string> selected-id;
     in property <string> scan-note;
     callback search-changed(string);
-    callback filter-changed(string);
+    callback view-changed(int);
+    callback store-changed(int);
+    // "Use the default for all": the dialog, then the change.
+    in-out property <bool> show-reset-own;
+    callback reset-own-settings();
     callback select-game(string);
     callback close-detail();
     callback add-game();
@@ -255,6 +265,11 @@ export component SettingsWindow inherits Window {
     in property <bool> rtx-available;
     in property <bool> hdr-mods;
     in property <int> mods-installed;
+    // Settings › Choose the games that use HDR.
+    in property <bool> choose-games;
+    in property <bool> include-supported;
+    callback set-choose-games(bool);
+    callback set-include-supported(bool);
     callback set-games-auto-hdr(bool);
     callback set-games-rtx-hdr(bool);
     callback set-hdr-mods(bool);
@@ -543,11 +558,14 @@ export component SettingsWindow inherits Window {
                 animate opacity, y { duration: Theme.page; easing: ease-out; }
                 wide: root.wide;
                 games: root.games;
-                chips: root.chips;
-                cue-chips: root.cue-chips;
+                view-tabs: root.view-tabs;
+                view-index: root.view-index;
+                view: root.view;
+                store-options: root.store-options;
+                store-index: root.store-index;
                 suggest-count: root.suggest-count;
+                own-count: root.own-count;
                 grid <=> root.games-grid;
-                filter: root.filter;
                 total: root.game-total;
                 details: root.details;
                 selected-id: root.selected-id;
@@ -555,8 +573,14 @@ export component SettingsWindow inherits Window {
                 search-changed(t) => {
                     root.search-changed(t);
                 }
-                filter-changed(k) => {
-                    root.filter-changed(k);
+                view-changed(i) => {
+                    root.view-changed(i);
+                }
+                store-changed(i) => {
+                    root.store-changed(i);
+                }
+                reset-own-settings => {
+                    root.show-reset-own = true;
                 }
                 select-game(id) => {
                     root.select-game(id);
@@ -774,6 +798,17 @@ export component SettingsWindow inherits Window {
                 rtx-available: root.rtx-available;
                 hdr-mods: root.hdr-mods;
                 mods-installed: root.mods-installed;
+                choose-games: root.choose-games;
+                include-supported: root.include-supported;
+                set-choose-games(on) => {
+                    root.set-choose-games(on);
+                }
+                set-include-supported(on) => {
+                    root.set-include-supported(on);
+                }
+                open-games => {
+                    root.page = 1;
+                }
                 set-games-auto-hdr(on) => {
                     root.set-games-auto-hdr(on);
                 }
@@ -1035,6 +1070,94 @@ export component SettingsWindow inherits Window {
             }
             init => {
                 install-button.focus();
+            }
+        }
+    }
+    // "Use the default for all", as a Windows ContentDialog: the main action
+    // first; Escape is Cancel.
+    if root.show-reset-own && !root.show-disclaimer && !root.show-setup: Rectangle {
+        background: Theme.dark ? #0000008C : #0000004D;
+        TouchArea {
+            // Takes the clicks meant for the window behind.
+        }
+        Rectangle {
+            width: min(parent.width - 48px, 460px);
+            height: reset-card.preferred-height;
+            border-radius: Theme.radius-card;
+            background: Theme.dark ? #2B2B2B : #FFFFFF;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: #00000060;
+            clip: true;
+            accessible-role: groupbox;
+            accessible-label: "Use the default for all games?";
+            FocusScope {
+                focus-on-click: false;
+                focus-on-tab-navigation: false;
+                key-pressed(event) => {
+                    if event.text == Key.Escape {
+                        root.show-reset-own = false;
+                        return accept;
+                    }
+                    // Tab and Shift+Tab stay on the dialog's two buttons.
+                    if event.text == Key.Tab || event.text == Key.Backtab {
+                        if reset-ok.focused {
+                            reset-cancel.focus();
+                        } else {
+                            reset-ok.focus();
+                        }
+                        return accept;
+                    }
+                    reject
+                }
+                reset-card := VerticalLayout {
+                    VerticalLayout {
+                        padding: 24px;
+                        spacing: 12px;
+                        Text {
+                            text: root.own-count == 1 ? "Use the default for 1 game?" : "Use the default for all " + root.own-count + " games?";
+                            font-size: Theme.heading-size;
+                            font-weight: 600;
+                            color: Theme.text;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: "Their own HDR settings are removed, and they follow Settings › Choose the games that use HDR. Timing, color profiles, Auto HDR, RTX HDR and HDR mods stay as they are.";
+                            font-size: Theme.body-size;
+                            color: Theme.text;
+                            wrap: word-wrap;
+                        }
+                    }
+                    Rectangle {
+                        background: Theme.dark ? #202020 : #F3F3F3;
+                        HorizontalLayout {
+                            padding: 24px;
+                            padding-top: 18px;
+                            padding-bottom: 18px;
+                            spacing: 8px;
+                            reset-ok := ActionButton {
+                                horizontal-stretch: 1;
+                                primary: true;
+                                text: "Use the default";
+                                init => {
+                                    self.focus();
+                                }
+                                clicked => {
+                                    root.show-reset-own = false;
+                                    root.reset-own-settings();
+                                }
+                            }
+                            reset-cancel := ActionButton {
+                                horizontal-stretch: 1;
+                                text: "Cancel";
+                                clicked => {
+                                    root.show-reset-own = false;
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

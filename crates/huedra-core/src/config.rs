@@ -11,6 +11,7 @@ use crate::autohdr::AutoHdr;
 use crate::color::{self, GameProfiles};
 use crate::engine::{Mode, Target, Trigger};
 use crate::files;
+use crate::gameinfo::WikiHdr;
 use crate::library::{Game, GameId, Store};
 use crate::mode::DisplayMode;
 use crate::paths::NormPath;
@@ -75,11 +76,10 @@ pub enum CloseAction {
 }
 
 /// What Huedra does while a game runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum GameHdr {
     /// Turn HDR on while the game runs.
-    #[default]
     EnableWhileRunning,
     /// Leave HDR as it is.
     DoNotChange,
@@ -96,6 +96,41 @@ impl GameHdr {
             Self::GameControls => "Let the game switch HDR",
         }
     }
+
+    /// The state it gives, as the Games list shows it.
+    pub fn state_label(self) -> &'static str {
+        match self {
+            Self::EnableWhileRunning => "Enabled",
+            Self::DoNotChange => "Not managed",
+            Self::GameControls => "Game managed",
+        }
+    }
+}
+
+/// Which games turn HDR on when they have no HDR setting of their own
+/// (Settings › Choose the games that use HDR).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GamesHdr {
+    /// Every game turns HDR on (the toggle off).
+    #[default]
+    All,
+    /// Only the games set to Turn HDR on (the toggle on).
+    Chosen,
+    /// The games set to Turn HDR on, and games known to support HDR: listed
+    /// with HDR or limited HDR on PCGamingWiki, or with an HDR mod (the
+    /// toggle and "Include games that support HDR" on).
+    ChosenAndSupported,
+}
+
+/// What a game does with HDR, and whether that is its own choice or the
+/// default's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResolvedHdr {
+    /// What Huedra does while the game runs.
+    pub hdr: GameHdr,
+    /// The game has its own HDR setting.
+    pub own: bool,
 }
 
 /// The whole settings file. Plain data, so its fields are public.
@@ -166,6 +201,10 @@ pub struct General {
     /// The HDR mods notice (online play, anti-cheat, responsibility) was
     /// accepted. Nothing is installed before that.
     pub mods_disclaimer_accepted: bool,
+    /// Which games without an HDR setting of their own turn HDR on. Always
+    /// written: a file without it predates the setting (see
+    /// [`Config::parse`]).
+    pub games_hdr: GamesHdr,
 }
 
 impl Default for General {
@@ -189,6 +228,7 @@ impl Default for General {
             rtx_hdr: false,
             hdr_mods: true,
             mods_disclaimer_accepted: false,
+            games_hdr: GamesHdr::All,
         }
     }
 }
@@ -335,9 +375,9 @@ pub struct GameSettings {
     /// Program, for games added by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exe: Option<String>,
-    /// What to do while it runs.
-    #[serde(default)]
-    pub hdr: GameHdr,
+    /// What to do while it runs; unset follows [`General::games_hdr`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hdr: Option<GameHdr>,
     /// Overrides the default start delay.
     #[serde(
         default,
@@ -402,7 +442,7 @@ impl GameSettings {
             id,
             name: String::new(),
             exe: None,
-            hdr: GameHdr::default(),
+            hdr: None,
             start_delay: None,
             hold: None,
             launch_with_hdr: false,
@@ -480,9 +520,24 @@ impl Config {
             ));
         }
         // Version 1 is the first schema; upgrades from later versions go here.
+        // Within version 1: files from before `games_hdr` wrote "Turn HDR on"
+        // for every game Huedra recorded, as the only default there was, so
+        // those values follow the default now. Older versions read a missing
+        // `hdr` as "Turn HDR on", so going back keeps working.
+        let before_games_hdr = !table
+            .get("general")
+            .and_then(toml::Value::as_table)
+            .is_some_and(|g| g.contains_key("games_hdr"));
         let mut config: Self = table
             .try_into()
             .map_err(|e: toml::de::Error| ConfigError::Invalid(e.message().to_owned()))?;
+        if before_games_hdr {
+            for game in &mut config.games {
+                if game.hdr == Some(GameHdr::EnableWhileRunning) {
+                    game.hdr = None;
+                }
+            }
+        }
         config.version = VERSION;
         config.clamp();
         Ok(config)
@@ -587,14 +642,92 @@ impl Config {
             .collect()
     }
 
+    /// The games setting in effect: "Include games that support HDR" needs
+    /// game information, so without it only the chosen games turn HDR on.
+    pub fn games_hdr(&self) -> GamesHdr {
+        match self.general.games_hdr {
+            GamesHdr::ChosenAndSupported if !self.general.game_info => GamesHdr::Chosen,
+            other => other,
+        }
+    }
+
+    /// The HDR setting a game chose itself, if any.
+    pub fn own_hdr(&self, id: &GameId) -> Option<GameHdr> {
+        self.game(id).and_then(|s| s.hdr)
+    }
+
+    /// What a game does with HDR: its own choice, or else what the games
+    /// setting gives it. `wiki` gives what PCGamingWiki says about the game
+    /// ([`WikiHdr::Unknown`] when not looked up); it is called only when the
+    /// answer depends on it.
+    pub fn game_hdr(&self, id: &GameId, wiki: impl FnOnce() -> WikiHdr) -> ResolvedHdr {
+        match self.own_hdr(id) {
+            Some(hdr) => ResolvedHdr { hdr, own: true },
+            None => ResolvedHdr {
+                hdr: self.default_hdr(id, wiki),
+                own: false,
+            },
+        }
+    }
+
+    /// What the games setting gives a game that has no HDR setting of its
+    /// own. `wiki` as in [`Self::game_hdr`].
+    pub fn default_hdr(&self, id: &GameId, wiki: impl FnOnce() -> WikiHdr) -> GameHdr {
+        let on = match self.games_hdr() {
+            GamesHdr::All => true,
+            GamesHdr::Chosen => false,
+            GamesHdr::ChosenAndSupported => {
+                self.has_mod(id) || matches!(wiki(), WikiHdr::Supported | WikiHdr::Limited)
+            }
+        };
+        if on {
+            GameHdr::EnableWhileRunning
+        } else {
+            GameHdr::DoNotChange
+        }
+    }
+
+    /// Sets a game's own HDR setting; `None` makes it follow the default.
+    /// A choice equal to the default is still stored, so a later change of
+    /// the default does not move it.
+    pub fn set_game_hdr(&mut self, id: &GameId, hdr: Option<GameHdr>) {
+        if hdr.is_none() && self.game(id).is_none() {
+            return;
+        }
+        self.game_mut(id).hdr = hdr;
+    }
+
+    /// Makes a game turn HDR on when it would not, by its own setting.
+    /// Returns whether its setting changed.
+    pub fn ensure_hdr_on(&mut self, id: &GameId, wiki: impl FnOnce() -> WikiHdr) -> bool {
+        if self.game_hdr(id, wiki).hdr == GameHdr::EnableWhileRunning {
+            return false;
+        }
+        self.game_mut(id).hdr = Some(GameHdr::EnableWhileRunning);
+        true
+    }
+
+    /// Makes the given games follow the default ("Use the default for
+    /// all"). Returns how many changed.
+    pub fn reset_game_hdr<'a>(&mut self, ids: impl IntoIterator<Item = &'a GameId>) -> usize {
+        let mut changed = 0;
+        for id in ids {
+            if let Some(settings) = self.games.iter_mut().find(|g| &g.id == id)
+                && settings.hdr.take().is_some()
+            {
+                changed += 1;
+            }
+        }
+        changed
+    }
+
     /// The trigger a running game produces, or `None` when Huedra should
-    /// leave HDR alone for it.
-    pub fn trigger_for(&self, game: &Game) -> Option<Trigger> {
-        let settings = self.game(&game.id);
-        let hdr = settings.map(|s| s.hdr).unwrap_or_default();
-        if hdr != GameHdr::EnableWhileRunning {
+    /// leave HDR alone for it. `wiki` as in [`Self::game_hdr`].
+    pub fn trigger_for(&self, game: &Game, wiki: impl FnOnce() -> WikiHdr) -> Option<Trigger> {
+        if self.game_hdr(&game.id, wiki).hdr != GameHdr::EnableWhileRunning {
             return None;
         }
+        let settings = self.game(&game.id);
         Some(Trigger {
             label: game.name.clone(),
             delay: settings
@@ -634,13 +767,17 @@ impl Config {
     }
 
     /// The trigger that turns HDR on when the game's launcher starts it, for
-    /// a game set to "Turn HDR on" with [`Self::early_start`] on: no delay
+    /// a game that turns HDR on with [`Self::early_start`] on: no delay
     /// (its window is not there yet), the game's hold time.
-    pub fn early_start_trigger(&self, game: &Game) -> Option<Trigger> {
+    pub fn early_start_trigger(
+        &self,
+        game: &Game,
+        wiki: impl FnOnce() -> WikiHdr,
+    ) -> Option<Trigger> {
         if !self.early_start(game) {
             return None;
         }
-        self.trigger_for(game).map(|trigger| Trigger {
+        self.trigger_for(game, wiki).map(|trigger| Trigger {
             delay: Duration::ZERO,
             ..trigger
         })
@@ -732,6 +869,270 @@ fn parent_as_written(path: &str) -> String {
 mod tests {
     use super::*;
 
+    fn unknown() -> WikiHdr {
+        WikiHdr::Unknown
+    }
+
+    fn steam_game(app: &str) -> Game {
+        Game {
+            id: GameId::new(Store::Steam, app),
+            name: format!("Game {app}"),
+            store: Store::Steam,
+            install_dir: format!(r"D:\Steam\common\{app}"),
+            exe: None,
+        }
+    }
+
+    #[test]
+    fn own_choice_wins_over_the_default() {
+        let game = steam_game("1");
+        let mut config = Config::default();
+        assert_eq!(
+            config.general.games_hdr,
+            GamesHdr::All,
+            "default: all games"
+        );
+        let follows = config.game_hdr(&game.id, unknown);
+        assert_eq!(
+            (follows.hdr, follows.own),
+            (GameHdr::EnableWhileRunning, false),
+            "follows: on"
+        );
+        config.general.games_hdr = GamesHdr::Chosen;
+        assert!(
+            config.trigger_for(&game, unknown).is_none(),
+            "follows: left alone"
+        );
+        config.set_game_hdr(&game.id, Some(GameHdr::EnableWhileRunning));
+        assert!(
+            config.trigger_for(&game, unknown).is_some(),
+            "own choice wins"
+        );
+        config.general.games_hdr = GamesHdr::All;
+        config.set_game_hdr(&game.id, Some(GameHdr::DoNotChange));
+        assert!(
+            config.trigger_for(&game, unknown).is_none(),
+            "own choice wins"
+        );
+        config.set_game_hdr(&game.id, Some(GameHdr::EnableWhileRunning));
+        config.general.games_hdr = GamesHdr::Chosen;
+        assert!(
+            config.game_hdr(&game.id, unknown).own,
+            "a choice equal to the old default stays the game's own"
+        );
+        config.set_game_hdr(&game.id, None);
+        assert!(!config.game_hdr(&game.id, unknown).own, "follows again");
+        let other = GameId::from_raw("steam:2");
+        config.set_game_hdr(&other, None);
+        assert!(config.game(&other).is_none(), "following writes no entry");
+    }
+
+    #[test]
+    fn each_games_setting_against_each_support() {
+        let wiki = [
+            (WikiHdr::Supported, true),
+            (WikiHdr::Limited, true),
+            (WikiHdr::NotSupported, false),
+            (WikiHdr::Hackable, false),
+            (WikiHdr::Unknown, false),
+        ];
+        let id = GameId::from_raw("steam:1");
+        let mut config = Config::default();
+        for (support, _) in wiki {
+            config.general.games_hdr = GamesHdr::All;
+            assert_eq!(
+                config.game_hdr(&id, || support).hdr,
+                GameHdr::EnableWhileRunning,
+                "all: {support:?}"
+            );
+            config.general.games_hdr = GamesHdr::Chosen;
+            assert_eq!(
+                config.game_hdr(&id, || support).hdr,
+                GameHdr::DoNotChange,
+                "chosen: {support:?}"
+            );
+        }
+        config.general.games_hdr = GamesHdr::ChosenAndSupported;
+        for (support, on) in wiki {
+            assert_eq!(
+                config.game_hdr(&id, || support).hdr == GameHdr::EnableWhileRunning,
+                on,
+                "chosen and supported: {support:?}"
+            );
+        }
+        config.game_mut(&id).found_mod = Some("Luma".into());
+        assert_eq!(
+            config.game_hdr(&id, unknown).hdr,
+            GameHdr::EnableWhileRunning,
+            "a mod found in the folder counts"
+        );
+        config.game_mut(&id).found_mod = None;
+        config.game_mut(&id).hdr_mod = Some("RenoDX".into());
+        assert_eq!(
+            config.game_hdr(&id, unknown).hdr,
+            GameHdr::EnableWhileRunning,
+            "a mod installed by Huedra counts"
+        );
+        config.game_mut(&id).hdr_mod = None;
+        config.general.game_info = false;
+        assert_eq!(
+            config.games_hdr(),
+            GamesHdr::Chosen,
+            "needs game information"
+        );
+        assert_eq!(
+            config.game_hdr(&id, || WikiHdr::Supported).hdr,
+            GameHdr::DoNotChange,
+            "without game information only chosen games"
+        );
+        let mut asked = false;
+        config.general.games_hdr = GamesHdr::Chosen;
+        let _ = config.game_hdr(&id, || {
+            asked = true;
+            WikiHdr::Supported
+        });
+        assert!(!asked, "game information read only when needed");
+    }
+
+    #[test]
+    fn early_start_follows_the_games_setting() {
+        let game = steam_game("2807960");
+        let mut config = Config::default();
+        config.general.games_hdr = GamesHdr::Chosen;
+        assert!(
+            config.early_start_trigger(&game, unknown).is_none(),
+            "a following game: nothing at Play"
+        );
+        config.general.games_hdr = GamesHdr::ChosenAndSupported;
+        assert!(
+            config
+                .early_start_trigger(&game, || WikiHdr::NotSupported)
+                .is_none(),
+            "not supported: nothing at Play"
+        );
+        assert!(
+            config
+                .early_start_trigger(&game, || WikiHdr::Supported)
+                .is_some(),
+            "supported: on at Play"
+        );
+    }
+
+    #[test]
+    fn files_from_before_the_games_setting_follow_it() {
+        let old = r#"
+            [general]
+            hold_secs = 10
+            [[game]]
+            id = "steam:1"
+            hdr = "enable-while-running"
+            [[game]]
+            id = "steam:2"
+            hdr = "do-not-change"
+            [[game]]
+            id = "steam:3"
+            hdr = "game-controls"
+        "#;
+        let config = Config::parse(old).expect("parse");
+        let own = |n: &str| config.own_hdr(&GameId::from_raw(n));
+        assert_eq!(own("steam:1"), None, "Turn HDR on follows the default");
+        assert_eq!(own("steam:2"), Some(GameHdr::DoNotChange), "kept");
+        assert_eq!(own("steam:3"), Some(GameHdr::GameControls), "kept");
+        assert_eq!(
+            config.general.games_hdr,
+            GamesHdr::All,
+            "behavior unchanged"
+        );
+        let mut new = config.clone();
+        new.set_game_hdr(
+            &GameId::from_raw("steam:1"),
+            Some(GameHdr::EnableWhileRunning),
+        );
+        let text = new.to_toml().expect("serialize");
+        assert!(
+            text.contains("games_hdr = \"all\""),
+            "always written: {text}"
+        );
+        let again = Config::parse(&text).expect("again");
+        assert_eq!(
+            again.own_hdr(&GameId::from_raw("steam:1")),
+            Some(GameHdr::EnableWhileRunning),
+            "a new file keeps an explicit Turn HDR on"
+        );
+        assert_eq!(again, new, "round trip");
+        let text = config.to_toml().expect("serialize");
+        let hdr_lines = text
+            .lines()
+            .filter(|l| l.trim_start().starts_with("hdr = "))
+            .count();
+        assert_eq!(hdr_lines, 2, "followers write no hdr: {text}");
+        assert!(
+            matches!(
+                Config::parse("[general]\ngames_hdr = \"some\"\n"),
+                Err(ConfigError::Invalid(_))
+            ),
+            "unknown value"
+        );
+        let both = Config::parse("[general]\ngames_hdr = \"chosen-and-supported\"\n").ok();
+        assert_eq!(
+            both.map(|c| c.general.games_hdr),
+            Some(GamesHdr::ChosenAndSupported),
+            "read"
+        );
+    }
+
+    #[test]
+    fn reset_and_ensure() {
+        let mut config = Config::default();
+        config.general.games_hdr = GamesHdr::Chosen;
+        let a = GameId::from_raw("steam:1");
+        let b = GameId::from_raw("steam:2");
+        config.set_game_hdr(&a, Some(GameHdr::DoNotChange));
+        config.set_game_hdr(&b, Some(GameHdr::GameControls));
+        let c = GameId::from_raw("steam:3");
+        config.game_mut(&c).hold = Some(Seconds(3));
+        assert_eq!(config.reset_game_hdr([&a, &b, &c]), 2, "two reset");
+        assert!(config.games.iter().all(|g| g.hdr.is_none()), "none left");
+        assert_eq!(
+            config.default_hdr(&a, unknown),
+            GameHdr::DoNotChange,
+            "default"
+        );
+        assert!(config.ensure_hdr_on(&a, unknown), "set to Turn HDR on");
+        assert_eq!(config.own_hdr(&a), Some(GameHdr::EnableWhileRunning), "own");
+        assert!(!config.ensure_hdr_on(&a, unknown), "already on");
+        config.general.games_hdr = GamesHdr::All;
+        assert!(
+            !config.ensure_hdr_on(&b, unknown),
+            "on by default: unchanged"
+        );
+        assert_eq!(config.own_hdr(&b), None, "still follows");
+    }
+
+    #[test]
+    fn a_thousand_games() {
+        let mut config = Config::default();
+        config.general.games_hdr = GamesHdr::Chosen;
+        for n in 0..1000 {
+            let settings = config.game_mut(&GameId::new(Store::Steam, &n.to_string()));
+            settings.programs = vec![format!(r"D:\Steam\steamapps\common\Game {n}\Game{n}.exe")];
+            if n % 10 == 0 {
+                settings.hdr = Some(GameHdr::EnableWhileRunning);
+            }
+        }
+        let text = config.to_toml().expect("serialize");
+        assert!((text.len() as u64) < MAX_BYTES / 4, "{} bytes", text.len());
+        let read = Config::parse(&text).expect("parse");
+        assert_eq!(read, config, "round trip");
+        let on = (0..1000)
+            .filter(|n| {
+                read.trigger_for(&steam_game(&n.to_string()), unknown)
+                    .is_some()
+            })
+            .count();
+        assert_eq!(on, 100, "only the chosen games");
+    }
+
     #[test]
     fn defaults_round_trip() {
         let config = Config::default();
@@ -791,7 +1192,9 @@ mod tests {
         let manual = config.manual_games();
         assert_eq!(manual.len(), 1, "one manual game");
         assert_eq!(manual[0].install_dir, r"C:\Games\Tool", "folder");
-        let trigger = config.trigger_for(&manual[0]).expect("enabled by default");
+        let trigger = config
+            .trigger_for(&manual[0], unknown)
+            .expect("enabled by default");
         assert_eq!(trigger.hold, Duration::from_secs(5), "own hold time");
         let steam = Game {
             id: GameId::from_raw("steam:1091500"),
@@ -800,7 +1203,10 @@ mod tests {
             install_dir: r"D:\x".into(),
             exe: None,
         };
-        assert!(config.trigger_for(&steam).is_none(), "do not change");
+        assert!(
+            config.trigger_for(&steam, unknown).is_none(),
+            "do not change"
+        );
     }
 
     #[test]
@@ -900,7 +1306,7 @@ mod tests {
     fn game_mut_inserts_once() {
         let mut config = Config::default();
         let id = GameId::from_raw("steam:1");
-        config.game_mut(&id).hdr = GameHdr::DoNotChange;
+        config.game_mut(&id).hdr = Some(GameHdr::DoNotChange);
         config.game_mut(&id).hold = Some(Seconds(3));
         assert_eq!(config.games.len(), 1, "one entry");
         assert!(config.is_managed("x"), "managed by default");
@@ -920,13 +1326,13 @@ mod tests {
         let steam = game(Store::Steam, "2807960");
         let mut config = Config::default();
         assert!(
-            config.early_start_trigger(&steam).is_some(),
+            config.early_start_trigger(&steam, unknown).is_some(),
             "on by default, with no entry for the game"
         );
         let settings = config.game_mut(&steam.id);
         settings.start_delay = Some(Seconds(8));
         settings.hold = Some(Seconds(4));
-        let trigger = config.early_start_trigger(&steam);
+        let trigger = config.early_start_trigger(&steam, unknown);
         assert_eq!(
             trigger.as_ref().map(|t| (t.delay, t.hold)),
             Some((Duration::ZERO, Duration::from_secs(4))),
@@ -938,21 +1344,27 @@ mod tests {
             "the default is not written"
         );
         config.set_early_start(&steam, false);
-        assert!(config.early_start_trigger(&steam).is_none(), "switched off");
+        assert!(
+            config.early_start_trigger(&steam, unknown).is_none(),
+            "switched off"
+        );
         let text = toml::to_string(&config).unwrap_or_default();
         assert!(text.contains("steam_start = false"), "off is written");
         config.set_early_start(&steam, true);
         assert!(config.early_start(&steam), "back on");
         let text = toml::to_string(&config).unwrap_or_default();
         assert!(!text.contains("steam_start"), "on is not written");
-        config.game_mut(&steam.id).hdr = GameHdr::GameControls;
+        config.game_mut(&steam.id).hdr = Some(GameHdr::GameControls);
         assert!(
-            config.early_start_trigger(&steam).is_none(),
+            config.early_start_trigger(&steam, unknown).is_none(),
             "only for Turn HDR on"
         );
         let epic = game(Store::Epic, "Fn");
         assert!(!config.early_start(&epic), "not for other stores");
-        assert!(config.early_start_trigger(&epic).is_none(), "no trigger");
+        assert!(
+            config.early_start_trigger(&epic, unknown).is_none(),
+            "no trigger"
+        );
         config.set_early_start(&epic, false);
         assert!(config.game(&epic.id).is_none(), "other stores not written");
         let old = Config::parse("[[game]]\nid = \"steam:1\"\nsteam_start = true\n").ok();
@@ -973,11 +1385,14 @@ mod tests {
         };
         let mut config = Config::default();
         assert!(
-            config.early_start_trigger(&forza).is_some(),
+            config.early_start_trigger(&forza, unknown).is_some(),
             "on by default"
         );
         config.set_early_start(&forza, false);
-        assert!(config.early_start_trigger(&forza).is_none(), "switched off");
+        assert!(
+            config.early_start_trigger(&forza, unknown).is_none(),
+            "switched off"
+        );
         let text = toml::to_string(&config).unwrap_or_default();
         assert!(
             text.contains("xbox_start = false") && !text.contains("steam_start"),

@@ -5,7 +5,7 @@ import { ScrollView, ListView, AboutSlint } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import {
     FocusRing, Toggle, ActionButton, SearchBox, NumberBox, Dropdown, CopyField, TextBox,
-    IconButton, LinkButton, KeyCap, FilterChip, InfoBar, Expander, SubRow
+    IconButton, LinkButton, KeyCap, InfoBar, Expander, SubRow
 } from "controls.slint";
 
 export struct GameRow {
@@ -15,13 +15,15 @@ export struct GameRow {
     initial: string,
     // The store, or "Running · Steam" while it runs.
     store: string,
-    // HDR support from PCGamingWiki: hdr, limited, no, mod, unknown,
-    // pending (not looked up yet), or empty while game information is off.
+    // HDR support: hdr, limited, mod (HDR through a mod, or one installed),
+    // no, unknown, pending (not looked up yet), or empty while game
+    // information is off.
     hdr: string,
-    // Its HDR setting; "Default" unless the game has its own.
+    // The HDR behavior it gets: Enabled, Not managed or Game managed.
     setting: string,
+    // Whether that is its own choice rather than the default's.
     own: bool,
-    // The suggested setting where it differs from the current one.
+    // The suggested behavior where it differs from the current one.
     suggestion: string,
     running: bool,
     // 0 to 5: the tint of its tile in the cover grid.
@@ -49,7 +51,15 @@ export struct GameDetail {
     initial: string,
     store: string,
     path: string,
+    // 0 follows the default, then Turn HDR on, Leave HDR alone, Let the game
+    // switch HDR.
     setting-index: int,
+    // What the default gives this game ("Turn HDR on").
+    default-label: string,
+    // Whether the game turns HDR on, by its own choice or the default.
+    hdr-on: bool,
+    // Why its HDR setting just changed (an HDR mod, Auto HDR or RTX HDR).
+    hdr-note: string,
     delay: int,
     hold: int,
     custom-timing: bool,
@@ -261,53 +271,233 @@ component SettingRow inherits Card {
     }
 }
 
-// A pill label. Kinds: hdr (pink), sdr (gray), external and suggestion
-// (violet), failed (pink outline), out (outline only, for "not recorded").
+// A small tag (docs/features/15-design.md): 20 px, square corners. Kinds:
+// hdr (pink), success (green), failed (pink outline), neutral (gray).
 component Badge inherits Rectangle {
     in property <string> text;
     in property <string> kind;
-    in property <bool> dot;
-    height: 22px;
+    height: 20px;
     width: layout.preferred-width;
-    border-radius: 11px;
-    background: kind == "success" ? Theme.success-bg : kind == "hdr" ? #FF2D6F26 : kind == "external" || kind == "suggestion" ? #9B3DFF26
-        : kind == "failed" ? #FF2D6F14 : kind == "out" ? transparent : #A9A4B633;
-    border-width: kind == "failed" || kind == "out" ? 1px : 0px;
-    border-color: kind == "out" ? Theme.border : Theme.hdr-label;
+    border-radius: Theme.radius-control;
+    background: kind == "success" ? Theme.success-bg : kind == "hdr" ? #FF2D6F26 : kind == "failed" ? #FF2D6F14 : #A9A4B633;
+    border-width: kind == "failed" ? 1px : 0px;
+    border-color: Theme.hdr-label;
     accessible-role: AccessibleRole.text;
     accessible-label: root.text;
     layout := HorizontalLayout {
-        padding-left: 9px;
-        padding-right: 9px;
-        spacing: 5px;
-        if root.dot: VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 7px;
-                height: 7px;
-                border-radius: 3.5px;
-                background: label.color;
-            }
-        }
-        label := Text {
+        padding-left: 6px;
+        padding-right: 6px;
+        Text {
             text: root.text;
             font-size: Theme.caption-size;
-            font-weight: kind == "out" ? 400 : 600;
-            color: kind == "success" ? Theme.success : kind == "hdr" || kind == "failed" ? Theme.hdr-label
-                : kind == "external" || kind == "suggestion" ? Theme.violet-text : Theme.text-muted;
+            font-weight: 600;
+            color: kind == "success" ? Theme.success : kind == "hdr" || kind == "failed" ? Theme.hdr-label : Theme.text-muted;
             vertical-alignment: center;
             accessible-role: none;
         }
     }
 }
 
-// The HDR support badge of a game, from GameRow.hdr.
-component HdrBadge inherits Badge {
+// The HDR support states of a game: hdr, limited, mod (HDR through a mod),
+// no, unknown (not recorded) and pending (not looked up yet).
+export global HdrSupportText {
+    pure public function label(support: string) -> string {
+        support == "hdr" ? "HDR" : support == "limited" ? "Limited HDR" : support == "mod" ? "HDR mod"
+            : support == "no" ? "No HDR" : support == "pending" ? "Looking up" : "Not recorded"
+    }
+    pure public function icon(support: string) -> image {
+        support == "hdr" ? Theme.icon-hdr : support == "limited" ? Theme.icon-hdr-limited
+            : support == "mod" ? Theme.icon-hdr-mod : support == "no" ? Theme.icon-hdr-none : Theme.icon-hdr-unknown
+    }
+    pure public function has-hdr(support: string) -> bool {
+        support == "hdr" || support == "limited" || support == "mod"
+    }
+}
+
+// HDR support as a 16 px icon and its name: pink where the game has HDR,
+// gray where it doesn't. The name is always there, so color is never the
+// only cue.
+component HdrSupport inherits Rectangle {
     in property <string> support;
-    kind: support == "hdr" || support == "limited" ? "hdr" : support == "no" ? "sdr"
-        : support == "mod" ? "suggestion" : "out";
-    text: support == "hdr" ? "HDR" : support == "limited" ? "Limited HDR" : support == "no" ? "No HDR"
-        : support == "mod" ? "HDR mod" : support == "pending" ? "Looking up" : "Not recorded";
+    property <bool> has-hdr: HdrSupportText.has-hdr(root.support);
+    height: 20px;
+    width: layout.preferred-width;
+    accessible-role: AccessibleRole.text;
+    accessible-label: "HDR support: " + HdrSupportText.label(root.support);
+    layout := HorizontalLayout {
+        spacing: 7px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: 16px;
+                height: 16px;
+                source: HdrSupportText.icon(root.support);
+                colorize: root.has-hdr ? Theme.hdr-label : Theme.text-muted;
+                accessible-role: none;
+            }
+        }
+        Text {
+            text: HdrSupportText.label(root.support);
+            font-size: Theme.caption-size;
+            color: root.has-hdr ? Theme.text : Theme.text-muted;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+// HDR or SDR on a display or in History: the HDR icon in pink, or the
+// empty circle in gray.
+component HdrMark inherits Rectangle {
+    in property <bool> on;
+    height: 20px;
+    width: layout.preferred-width;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.on ? "HDR" : "SDR";
+    layout := HorizontalLayout {
+        spacing: 7px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: 16px;
+                height: 16px;
+                source: root.on ? Theme.icon-hdr : Theme.icon-hdr-none;
+                colorize: root.on ? Theme.hdr-label : Theme.text-muted;
+                accessible-role: none;
+            }
+        }
+        Text {
+            text: root.on ? "HDR" : "SDR";
+            font-size: Theme.caption-size;
+            font-weight: 600;
+            color: root.on ? Theme.hdr-label : Theme.text-muted;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+// HDR support on cover art: a dark see-through chip with the white icon.
+component CoverChip inherits Rectangle {
+    in property <string> support;
+    height: 20px;
+    width: layout.preferred-width;
+    border-radius: Theme.radius-control;
+    background: #0000009E;
+    accessible-role: AccessibleRole.text;
+    accessible-label: "HDR support: " + HdrSupportText.label(root.support);
+    layout := HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        spacing: 5px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: 12px;
+                height: 12px;
+                source: HdrSupportText.icon(root.support);
+                colorize: #FFFFFF;
+                accessible-role: none;
+            }
+        }
+        Text {
+            text: HdrSupportText.label(root.support);
+            font-size: 11px;
+            font-weight: 600;
+            color: #FFFFFF;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+// An info button that opens the legend of the HDR support icons, as a
+// Fluent flyout. Escape or a click elsewhere closes it.
+component HdrLegend inherits Rectangle {
+    width: 28px;
+    height: 28px;
+    IconButton {
+        width: parent.width;
+        height: parent.height;
+        glyph: "\u{E946}";
+        label: "What the HDR support icons mean";
+        clicked => {
+            flyout.show();
+        }
+    }
+    flyout := PopupWindow {
+        x: root.width - 300px;
+        y: root.height + 4px;
+        width: 300px;
+        Rectangle {
+            background: Theme.surface;
+            border-radius: Theme.radius-card;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 6px;
+            drop-shadow-color: #00000059;
+            accessible-role: groupbox;
+            accessible-label: "HDR support";
+            FocusScope {
+                init => {
+                    self.focus();
+                }
+                key-pressed(event) => {
+                    if event.text == Key.Escape {
+                        flyout.close();
+                        return accept;
+                    }
+                    reject
+                }
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 6px;
+                    Text {
+                        text: "HDR support";
+                        font-size: Theme.body-size;
+                        font-weight: 600;
+                        color: Theme.text;
+                    }
+                    for row in [
+                        { support: "hdr", text: "Supports HDR" },
+                        { support: "limited", text: "HDR with limits" },
+                        { support: "mod", text: "HDR through a mod" },
+                        { support: "no", text: "Not supported" },
+                        { support: "unknown", text: "No information yet" }
+                    ]: HorizontalLayout {
+                        spacing: 12px;
+                        Rectangle {
+                            width: 116px;
+                            height: 24px;
+                            HdrSupport {
+                                x: 0;
+                                support: row.support;
+                            }
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: row.text;
+                            font-size: Theme.caption-size;
+                            color: Theme.text-muted;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                    Rectangle {
+                        height: 1px;
+                        background: Theme.border;
+                    }
+                    Text {
+                        text: "Based on the game information Huedra looks up.";
+                        font-size: Theme.caption-size;
+                        color: Theme.text-muted;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
 }
 
 // A tile on a dashboard card: raised, with an icon, two lines and an
@@ -367,7 +557,7 @@ export component ModeSelector inherits Rectangle {
             border-radius: Theme.radius-control;
             background: selected ? Theme.accent : touch.has-hover ? Theme.subtle : transparent;
             animate background { duration: Theme.control; }
-            accessible-role: tab;
+            accessible-role: AccessibleRole.tab;
             accessible-label: label;
             accessible-item-selected: selected;
             accessible-action-default => {
@@ -695,9 +885,8 @@ component DisplaysCard inherits Card {
                 text: d.status;
             }
             if d.capable: Centered {
-                Badge {
-                    kind: d.hdr-on ? "hdr" : "sdr";
-                    text: d.hdr-on ? "HDR" : "SDR";
+                HdrMark {
+                    on: d.hdr-on;
                 }
             }
         }
@@ -976,9 +1165,12 @@ export component StatusPage inherits Rectangle {
                                 bold: true;
                             }
                             Centered {
-                                Badge {
-                                    kind: entry.kind;
-                                    text: entry.kind == "hdr" ? "HDR" : entry.kind == "external" ? "External" : entry.kind == "failed" ? "Failed" : "SDR";
+                                if entry.kind == "hdr" || entry.kind == "sdr": HdrMark {
+                                    on: entry.kind == "hdr";
+                                }
+                                if entry.kind != "hdr" && entry.kind != "sdr": Badge {
+                                    kind: entry.kind == "failed" ? "failed" : "neutral";
+                                    text: entry.kind == "external" ? "External" : entry.kind == "failed" ? "Failed" : entry.kind;
                                 }
                             }
                         }
@@ -1176,10 +1368,25 @@ component GameDetailPanel inherits Rectangle {
                 description: "What Huedra does with HDR while it runs.";
                 Dropdown {
                     accessible-label: "When this game runs";
-                    model: ["Turn HDR on", "Leave HDR alone", "Let the game switch HDR"];
+                    model: ["Default (" + root.detail.default-label + ")", "Turn HDR on", "Leave HDR alone", "Let the game switch HDR"];
                     current-index: root.detail.setting-index;
                     selected(value) => {
                         root.set-setting(root.detail.id, self.current-index);
+                    }
+                }
+            }
+            if root.detail.hdr-note != "": Caption {
+                text: root.detail.hdr-note;
+            }
+            if root.detail.mod-state == "found" && !root.detail.hdr-on: InfoBar {
+                kind: "info";
+                title: "This game has an HDR mod, but won't turn HDR on.";
+                text: "The mod shows HDR only while Windows is in HDR.";
+                ActionButton {
+                    text: "Turn HDR on";
+                    primary: true;
+                    clicked => {
+                        root.set-setting(root.detail.id, 1);
                     }
                 }
             }
@@ -1388,11 +1595,13 @@ component GameDetailPanel inherits Rectangle {
             if root.detail.launch-option != "": PaneRow {
                 glyph: "\u{E768}";
                 title: "When I press Play in Steam";
-                description: "HDR turns on before the game opens. Huedra only reads what Steam reports, so it suits games with anti-cheat.";
+                description: !root.detail.hdr-on ? "Only for games that turn HDR on."
+                    : "HDR turns on before the game opens. Huedra only reads what Steam reports, so it suits games with anti-cheat.";
                 Toggle {
                     show-state: true;
                     accessible-label: "Turn HDR on when I press Play in Steam";
-                    checked: root.detail.early-start;
+                    enabled: root.detail.hdr-on;
+                    checked: root.detail.early-start && root.detail.hdr-on;
                     toggled => {
                         root.set-early-start(root.detail.id, self.checked);
                     }
@@ -1401,11 +1610,13 @@ component GameDetailPanel inherits Rectangle {
             if root.detail.xbox: PaneRow {
                 glyph: "\u{E768}";
                 title: "When I press Play in the Xbox app";
-                description: "HDR turns on before the game opens. Huedra only reads what Gaming Services reports when the Xbox app starts a game, so it suits games with anti-cheat.";
+                description: !root.detail.hdr-on ? "Only for games that turn HDR on."
+                    : "HDR turns on before the game opens. Huedra only reads what Gaming Services reports when the Xbox app starts a game, so it suits games with anti-cheat.";
                 Toggle {
                     show-state: true;
                     accessible-label: "Turn HDR on when I press Play in the Xbox app";
-                    checked: root.detail.early-start;
+                    enabled: root.detail.hdr-on;
+                    checked: root.detail.early-start && root.detail.hdr-on;
                     toggled => {
                         root.set-early-start(root.detail.id, self.checked);
                     }
@@ -1474,39 +1685,87 @@ component CoverTint inherits Rectangle {
         : tint == 3 ? #14D98A33 : tint == 4 ? #FF2D6F33 : #A9A4B640;
 }
 
-// The store filters of the Games page.
-component StoreChips inherits HorizontalLayout {
-    in property <[StoreChip]> chips;
-    in property <string> filter;
-    callback chosen(string);
-    spacing: 6px;
-    alignment: start;
-    for chip in root.chips: FilterChip {
-        text: chip.label;
-        count: chip.count;
-        selected: root.filter == chip.key;
-        clicked => {
-            root.chosen(chip.key);
+// The views of the Games page as text tabs, as in the Windows 11 Photos
+// and Store apps: the selected one in semibold with a short accent line
+// under it, counts in small gray text. Left and Right move between them.
+component ViewTabs inherits Rectangle {
+    in property <[StoreChip]> tabs;
+    in property <int> current-index;
+    callback chosen(int);
+    width: row.preferred-width;
+    height: 40px;
+    forward-focus: keys;
+    accessible-role: tab-list;
+    accessible-label: "Show";
+    keys := FocusScope {
+        x: 0;
+        width: 0px;
+        key-pressed(event) => {
+            if event.text == Key.RightArrow && root.current-index + 1 < root.tabs.length {
+                root.chosen(root.current-index + 1);
+                return accept;
+            }
+            if event.text == Key.LeftArrow && root.current-index > 0 {
+                root.chosen(root.current-index - 1);
+                return accept;
+            }
+            reject
         }
     }
-}
-
-// The filters by what the Games list shows: Supports HDR, Own setting,
-// Suggestions.
-component CueChips inherits HorizontalLayout {
-    in property <[StoreChip]> chips;
-    in property <string> filter;
-    callback chosen(string);
-    spacing: 6px;
-    alignment: start;
-    for chip in root.chips: FilterChip {
-        text: chip.label;
-        count: chip.count;
-        selected: root.filter == chip.key;
-        has-dot: chip.key == "hdr" || chip.key == "suggest";
-        dot: chip.key == "hdr" ? Theme.hdr-label : Theme.violet-text;
-        clicked => {
-            root.chosen(chip.key);
+    row := HorizontalLayout {
+        spacing: 2px;
+        for tab[i] in root.tabs: Rectangle {
+            property <bool> selected: i == root.current-index;
+            width: label.preferred-width;
+            border-radius: Theme.radius-control;
+            background: touch.has-hover ? Theme.subtle : transparent;
+            animate background { duration: Theme.hover-time; }
+            accessible-role: AccessibleRole.tab;
+            accessible-label: tab.label + ", " + tab.count;
+            accessible-item-selected: selected;
+            accessible-action-default => {
+                root.chosen(i);
+            }
+            label := HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                padding-bottom: 5px;
+                spacing: 6px;
+                Text {
+                    text: tab.label;
+                    font-size: Theme.body-size;
+                    font-weight: selected ? 600 : 400;
+                    color: selected ? Theme.text : Theme.text-muted;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+                Text {
+                    text: tab.count;
+                    font-size: Theme.caption-size;
+                    color: Theme.text-muted;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+            if selected: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: parent.height - 7px;
+                width: 16px;
+                height: 3px;
+                border-radius: 1.5px;
+                background: Theme.accent;
+            }
+            touch := TouchArea {
+                clicked => {
+                    keys.focus();
+                    root.chosen(i);
+                }
+            }
+            if keys.has-focus && selected: FocusRing {
+                width: parent.width;
+                height: parent.height;
+                border-radius: Theme.radius-control;
+            }
         }
     }
 }
@@ -1514,12 +1773,18 @@ component CueChips inherits HorizontalLayout {
 export component GamesPage inherits Rectangle {
     in property <bool> wide;
     in property <[GameRow]> games;
-    in property <[StoreChip]> chips;
-    // Filters by what the list shows: Supports HDR, Own setting, Suggestions.
-    in property <[StoreChip]> cue-chips;
-    in property <string> filter;
+    // The views (All, Supports HDR, HDR enabled, Own setting, Suggestions,
+    // HDR mods) and the chosen one, by index and by key.
+    in property <[StoreChip]> view-tabs;
+    in property <int> view-index;
+    in property <string> view: "all";
+    // "All stores", then each store that has games, with its count.
+    in property <[string]> store-options;
+    in property <int> store-index;
     in property <int> total;
     in property <int> suggest-count;
+    // Games with an HDR setting of their own.
+    in property <int> own-count;
     // The selected game, as a list of zero or one entries: a new list makes a
     // fresh detail panel (another game, or values changed from outside the
     // controls); the same game is updated in place and keeps the focus.
@@ -1529,12 +1794,15 @@ export component GamesPage inherits Rectangle {
     // The cover grid instead of the list.
     in-out property <bool> grid;
     callback search-changed(string);
-    callback filter-changed(string);
+    callback view-changed(int);
+    callback store-changed(int);
     callback select-game(string);
     callback close-detail();
     callback add-game();
     callback rescan();
     callback apply-all-suggestions();
+    // "Use the default for all": asks first (see SettingsWindow).
+    callback reset-own-settings();
     // The grid was shown: its art can be loaded.
     callback grid-shown();
     changed grid => {
@@ -1572,7 +1840,6 @@ export component GamesPage inherits Rectangle {
     // Which columns fit; set when the width changes (see SettingsWindow).
     property <bool> show-support: true;
     property <bool> show-setting: true;
-    property <bool> chips-wrap: false;
     // The cover grid's columns and tile size.
     property <length> grid-gap: 14px;
     property <int> columns: 4;
@@ -1583,7 +1850,6 @@ export component GamesPage inherits Rectangle {
         let page = min(root.width, Theme.page-width);
         root.show-support = root.has-selection ? page >= 1000px : page >= 560px;
         root.show-setting = !root.has-selection && page >= 820px;
-        root.chips-wrap = page < 1000px;
     }
     changed width => {
         root.fit();
@@ -1662,63 +1928,67 @@ export component GamesPage inherits Rectangle {
                 }
             }
         }
-        // The filters: stores, then what the list shows. On narrow pages
-        // the second group takes its own row.
-        if !root.chips-wrap: HorizontalLayout {
-            spacing: 6px;
-            alignment: start;
-            StoreChips {
-                chips: root.chips;
-                filter: root.filter;
-                chosen(key) => {
-                    root.filter-changed(key);
-                }
-            }
-            if root.cue-chips.length > 0: VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 9px;
-                    height: 18px;
-                    Rectangle {
-                        x: 4px;
-                        width: 1px;
-                        background: Theme.border;
+        // The views as tabs, then the store menu (and in the grid, which
+        // has no column header, the legend of the HDR support icons). On
+        // narrow pages the tabs scroll sideways.
+        VerticalLayout {
+            spacing: 0px;
+            HorizontalLayout {
+                spacing: 8px;
+                Flickable {
+                    horizontal-stretch: 1;
+                    height: 40px;
+                    content-width: max(self.width, tabs.width);
+                    content-height: self.height;
+                    tabs := ViewTabs {
+                        x: 0;
+                        tabs: root.view-tabs;
+                        current-index: root.view-index;
+                        chosen(i) => {
+                            root.view-changed(i);
+                        }
                     }
                 }
+                Centered {
+                    horizontal-stretch: 0;
+                    width: 200px;
+                    Dropdown {
+                        accessible-label: "Store";
+                        model: root.store-options;
+                        current-index: root.store-index;
+                        selected(value) => {
+                            root.store-changed(self.current-index);
+                        }
+                    }
+                }
+                if root.grid: Centered {
+                    HdrLegend { }
+                }
             }
-            CueChips {
-                chips: root.cue-chips;
-                filter: root.filter;
-                chosen(key) => {
-                    root.filter-changed(key);
+            Rectangle {
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+        if root.view == "on": Caption {
+            text: "The games that turn HDR on when they start.";
+        }
+        if root.view == "own" && root.own-count > 0: InfoBar {
+            kind: "info";
+            title: root.own-count == 1 ? "1 game has its own HDR setting." : root.own-count + " games have their own HDR setting.";
+            text: "Use the default for all makes them follow Settings › Choose the games that use HDR. Their other settings stay.";
+            ActionButton {
+                text: "Use the default for all";
+                clicked => {
+                    root.reset-own-settings();
                 }
             }
         }
-        if root.chips-wrap: StoreChips {
-            chips: root.chips;
-            filter: root.filter;
-            chosen(key) => {
-                root.filter-changed(key);
-            }
-        }
-        if root.chips-wrap: CueChips {
-            chips: root.cue-chips;
-            filter: root.filter;
-            chosen(key) => {
-                root.filter-changed(key);
-            }
-        }
-        if root.suggest-count > 0 && !root.suggest-closed: InfoBar {
+        if root.view == "suggest" && root.suggest-count > 0 && !root.suggest-closed: InfoBar {
             kind: "info";
             title: root.suggest-count == 1 ? "1 game has a different suggestion." : root.suggest-count + " games have a different suggestion.";
             text: "PCGamingWiki's HDR support points to another setting for them. Suggestions are never applied on their own.";
             closable: true;
-            if root.filter != "suggest": ActionButton {
-                text: "Review";
-                clicked => {
-                    root.filter-changed("suggest");
-                }
-            }
             ActionButton {
                 text: root.suggest-count == 1 ? "Apply it" : "Apply all " + root.suggest-count;
                 primary: true;
@@ -1801,16 +2071,26 @@ export component GamesPage inherits Rectangle {
                             color: Theme.text-muted;
                             vertical-alignment: center;
                         }
-                        Text {
+                        HorizontalLayout {
                             width: 130px;
-                            text: "HDR support";
-                            font-size: Theme.caption-size;
-                            color: Theme.text-muted;
-                            vertical-alignment: center;
+                            spacing: 4px;
+                            alignment: start;
+                            Text {
+                                text: "HDR support";
+                                font-size: Theme.caption-size;
+                                color: Theme.text-muted;
+                                vertical-alignment: center;
+                            }
+                            Centered {
+                                HdrLegend {
+                                    width: 24px;
+                                    height: 24px;
+                                }
+                            }
                         }
                         if root.show-setting: Text {
-                            width: 250px;
-                            text: "Setting";
+                            width: 196px;
+                            text: "HDR behavior";
                             font-size: Theme.caption-size;
                             color: Theme.text-muted;
                             vertical-alignment: center;
@@ -1840,7 +2120,8 @@ export component GamesPage inherits Rectangle {
                             animate background { duration: Theme.hover-time; }
                             accessible-role: list-item;
                             accessible-label: game.name;
-                            accessible-description: game.setting;
+                            accessible-description: "HDR behavior: " + game.setting + (game.own ? ", own setting" : ", default")
+                                + (game.hdr != "" ? ". HDR support: " + HdrSupportText.label(game.hdr) : "");
                             accessible-item-selected: selected;
                             accessible-action-default => {
                                 root.select-game(game.id);
@@ -1888,35 +2169,29 @@ export component GamesPage inherits Rectangle {
                                 }
                                 if root.show-support: Rectangle {
                                     width: 130px;
-                                    if game.hdr != "": HdrBadge {
+                                    if game.hdr != "": HdrSupport {
                                         x: 0;
                                         support: game.hdr;
                                     }
                                 }
-                                if root.show-setting: HorizontalLayout {
-                                    width: 250px;
-                                    spacing: 8px;
+                                // The state the game gets: gray when it follows
+                                // the default, semibold when it is its own.
+                                if root.show-setting: VerticalLayout {
+                                    width: 196px;
+                                    alignment: center;
+                                    spacing: 1px;
                                     Text {
-                                        horizontal-stretch: 1;
                                         text: game.setting;
                                         font-size: Theme.caption-size;
                                         font-weight: game.own ? 600 : 400;
                                         color: game.own ? Theme.text : Theme.text-muted;
-                                        vertical-alignment: center;
                                         overflow: elide;
                                     }
-                                    if game.suggestion != "": Centered {
-                                        Badge {
-                                            kind: "suggestion";
-                                            dot: true;
-                                            text: "Suggests " + game.suggestion;
-                                        }
-                                    }
-                                    if game.suggestion == "" && game.own: Text {
-                                        text: "Own setting";
-                                        font-size: 11px;
-                                        color: Theme.text-muted;
-                                        vertical-alignment: center;
+                                    if root.view == "suggest" && game.suggestion != "": Text {
+                                        text: "Suggested: " + game.suggestion;
+                                        font-size: Theme.caption-size;
+                                        color: Theme.accent;
+                                        overflow: elide;
                                     }
                                 }
                             }
@@ -1966,7 +2241,8 @@ export component GamesPage inherits Rectangle {
                         height: root.tile-height;
                         accessible-role: list-item;
                         accessible-label: game.name;
-                        accessible-description: game.setting;
+                        accessible-description: "HDR behavior: " + game.setting + (game.own ? ", own setting" : ", default")
+                            + (game.hdr != "" ? ". HDR support: " + HdrSupportText.label(game.hdr) : "");
                         accessible-item-selected: selected;
                         accessible-action-default => {
                             root.select-game(game.id);
@@ -1995,24 +2271,25 @@ export component GamesPage inherits Rectangle {
                                 icon: game.icon;
                                 initial: game.initial;
                             }
-                            if game.hdr == "hdr" || game.hdr == "limited": HdrBadge {
+                            // Games without HDR show nothing on their art.
+                            if HdrSupportText.has-hdr(game.hdr): CoverChip {
                                 x: 6px;
                                 y: 6px;
                                 support: game.hdr;
                             }
-                            if game.hdr-mod != "": Badge {
+                            if game.hdr-mod == "available": Badge {
                                 x: 6px;
                                 y: parent.height - self.height - 6px;
-                                kind: game.hdr-mod == "installed" ? "success" : "sdr";
-                                text: game.hdr-mod == "installed" ? "HDR mod" : "Mod available";
+                                kind: "neutral";
+                                text: "Mod available";
                             }
-                            if game.suggestion != "": Rectangle {
+                            if root.view == "suggest" && game.suggestion != "": Rectangle {
                                 x: parent.width - 16px;
                                 y: 9px;
                                 width: 7px;
                                 height: 7px;
                                 border-radius: 3.5px;
-                                background: Theme.violet-text;
+                                background: Theme.accent;
                             }
                         }
                         Text {
@@ -2549,7 +2826,7 @@ export component SetupPage inherits Rectangle {
                                 text: game.store;
                             }
                             if game.hdr != "": Centered {
-                                HdrBadge {
+                                HdrSupport {
                                     support: game.hdr;
                                 }
                             }
@@ -2900,6 +3177,12 @@ export component SettingsPage inherits Rectangle {
     callback set-games-auto-hdr(bool);
     callback set-games-rtx-hdr(bool);
     callback set-hdr-mods(bool);
+    // Choose the games that use HDR, and Include games that support HDR.
+    in property <bool> choose-games;
+    in property <bool> include-supported;
+    callback set-choose-games(bool);
+    callback set-include-supported(bool);
+    callback open-games();
     callback set-hold(int);
     callback set-delay(int);
     callback set-hotkeys(bool);
@@ -2996,6 +3279,43 @@ export component SettingsPage inherits Rectangle {
                 }
             }
             Expander {
+                glyph: "\u{E7FC}";
+                title: "Choose the games that use HDR";
+                summary: !root.choose-games ? "HDR turns on for all games"
+                    : root.include-supported && root.game-info ? "HDR turns on for selected games and games with HDR support"
+                    : "HDR turns on only for games you select";
+                has-toggle: true;
+                toggle-checked: root.choose-games;
+                toggled(on) => {
+                    root.set-choose-games(on);
+                }
+                SubRow {
+                    first: true;
+                    title: "Include games that support HDR";
+                    description: root.game-info ? "Automatically turns on HDR for games with known HDR support."
+                        : "Requires Game information and icons.";
+                    Toggle {
+                        show-state: true;
+                        accessible-label: "Include games that support HDR";
+                        enabled: root.choose-games && root.game-info;
+                        checked: root.include-supported && root.game-info;
+                        toggled => {
+                            root.set-include-supported(self.checked);
+                        }
+                    }
+                }
+                SubRow {
+                    title: "Select games on the Games page";
+                    IconButton {
+                        glyph: "\u{E76C}";
+                        label: "Select games on the Games page";
+                        clicked => {
+                            root.open-games();
+                        }
+                    }
+                }
+            }
+            Expander {
                 glyph: "\u{E823}";
                 title: "Timing";
                 summary: "Keep HDR on " + root.hold + " s after a game or video ends · "
@@ -3088,7 +3408,7 @@ export component SettingsPage inherits Rectangle {
                 SubRow {
                     first: true;
                     title: "Windows Auto HDR for games";
-                    description: "Turns SDR games into HDR. Off unless you turn it on; each game can differ in its details. Turned off for games with an HDR mod.";
+                    description: "Turns SDR games into HDR. Off unless you turn it on; each game can differ in its details. Only in games that turn HDR on; turned off for games with an HDR mod.";
                     Toggle {
                         show-state: true;
                         accessible-label: "Windows Auto HDR for games";
@@ -3101,7 +3421,7 @@ export component SettingsPage inherits Rectangle {
                 SubRow {
                     title: "NVIDIA RTX HDR for games";
                     description: root.rtx-available
-                        ? "The NVIDIA driver turns SDR games into HDR. Off unless you turn it on; each game can differ in its details. Turned off for games with an HDR mod."
+                        ? "The NVIDIA driver turns SDR games into HDR. Off unless you turn it on; each game can differ in its details. Only in games that turn HDR on; turned off for games with an HDR mod."
                         : "Needs an NVIDIA graphics card and driver. Nothing changes on this PC.";
                     Toggle {
                         show-state: true;

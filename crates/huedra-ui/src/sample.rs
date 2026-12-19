@@ -12,7 +12,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use huedra_core::clock::{self, LocalTime};
-use huedra_core::config::{Config, GameHdr, ManualDisplays};
+use huedra_core::config::{Config, GameHdr, GamesHdr, ManualDisplays};
 use huedra_core::display::{Display, DisplayId, HdrState, HdrSupport, Nits};
 use huedra_core::engine::Mode;
 use huedra_core::gameinfo::{Cache, GameInfo, WikiHdr};
@@ -80,6 +80,39 @@ const DISPLAYS: [(&str, bool, f32); 3] = [
     ("Alienware AW3423DWF", true, 1000.0),
     ("Dell P2422H", false, 0.0),
 ];
+
+/// A first sample run starts with Choose the games that use HDR on, with
+/// the switch for games that support HDR, and two games with their own
+/// setting, so the window shows the feature. An existing file is kept.
+/// Runs before the settings are read.
+pub fn seed_config(path: &std::path::Path) {
+    if path.exists() {
+        return;
+    }
+    if let Some(folder) = path.parent() {
+        let _ = std::fs::create_dir_all(folder);
+    }
+    let mut config = Config::default();
+    config.general.games_hdr = GamesHdr::ChosenAndSupported;
+    // Hollow Knight has no HDR, but its RenoDX mod would want it.
+    config.set_game_hdr(
+        &GameId::new(Store::Steam, "367520"),
+        Some(GameHdr::EnableWhileRunning),
+    );
+    config.set_game_hdr(
+        &GameId::new(Store::Steam, "782330"),
+        Some(GameHdr::DoNotChange),
+    );
+    let _ = config.save(path);
+}
+
+/// What PCGamingWiki says about a sample game.
+fn wiki_of(id: &GameId) -> WikiHdr {
+    GAMES
+        .iter()
+        .find(|(_, store, game, _)| GameId::new(*store, game) == *id)
+        .map_or(WikiHdr::Unknown, |(_, _, _, hdr)| *hdr)
+}
 
 /// The sample library.
 pub fn games() -> Vec<Game> {
@@ -345,9 +378,7 @@ impl Sim {
             Mode::AlwaysHdr => controlled,
             Mode::Automatic => {
                 let id = GameId::new(RUNNING.1, RUNNING.0);
-                if config.game(&id).map(|g| g.hdr).unwrap_or_default()
-                    != GameHdr::EnableWhileRunning
-                {
+                if config.game_hdr(&id, || wiki_of(&id)).hdr != GameHdr::EnableWhileRunning {
                     Vec::new()
                 } else if config.displays.content_only {
                     controlled.into_iter().filter(|n| *n == 1).collect()
@@ -527,7 +558,10 @@ pub fn handle(request: &Request) {
         }
         Request::NeverForActive => {
             let mut config = sim.load();
-            config.game_mut(&GameId::new(RUNNING.1, RUNNING.0)).hdr = GameHdr::DoNotChange;
+            config.set_game_hdr(
+                &GameId::new(RUNNING.1, RUNNING.0),
+                Some(GameHdr::DoNotChange),
+            );
             let _ = config.save(&sim.config);
         }
         Request::Pause { minutes } => {
