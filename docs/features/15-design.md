@@ -39,7 +39,7 @@ The spectrum colors (BT.2020) stay for the logo and the Status card while HDR is
 | Token | Light | Dark | WinUI name | Use |
 |---|---|---|---|---|
 | `card` / `card-stroke` | `rgba(255,255,255,.7)` / `rgba(0,0,0,.06)` | `rgba(255,255,255,.05)` / `rgba(0,0,0,.1)` | CardBackgroundFillColorDefault / CardStrokeColorDefault | Cards, setting rows, the details pane's rows, expanders, the Status card |
-| `control-fill` / `-hover` / `-pressed` / `-disabled` | `rgba(255,255,255,.7)` / `rgba(249,249,249,.5)` / `rgba(249,249,249,.3)` / `rgba(249,249,249,.3)` | `rgba(255,255,255,.06)` / `.08` / `.03` / `.04` | ControlFillColor… | Buttons, drop-downs, text boxes, key labels, filter chips |
+| `control-fill` / `-hover` / `-pressed` / `-disabled` | `rgba(255,255,255,.7)` / `rgba(249,249,249,.5)` / `rgba(249,249,249,.3)` / `rgba(249,249,249,.3)` | `rgba(255,255,255,.06)` / `.08` / `.03` / `.04` | ControlFillColor… | Buttons, drop-downs, text boxes, key labels |
 | `control-stroke` | `rgba(0,0,0,.06)` | `rgba(255,255,255,.07)` | ControlStrokeColorDefault | Their borders |
 | `input-active` | `#FFFFFF` | `rgba(30,30,30,.7)` | ControlFillColorInputActive | A text box with the keyboard |
 | `subtle` / `subtle-pressed` | `rgba(0,0,0,.035)` / `.024` | `rgba(255,255,255,.06)` / `.04` | SubtleFillColorSecondary / Tertiary | Navigation and list rows (hover and selected), icon buttons, tiles and insets on a card, the mode selector's track |
@@ -68,7 +68,7 @@ Sentence case everywhere. No other sizes.
 
 ## Layout
 - Navigation on the left (240 px, 200 px medium, icon rail compact); Settings pinned at the foot. Selected item: subtle fill and a 3 x 16 px accent mark.
-- Page: title, then a toolbar (search grows, buttons, view switch), then filter chips, then content.
+- Page: title, then a toolbar (search grows, buttons, view switch), then view tabs with a store menu, then content.
 - List and details: the list on the left, the details pane on the right (420 px) while an item is open; on narrow layouts the pane replaces the list with a back button. The list hides columns rather than squeezing names.
 - The details pane is a column of setting rows under section headers, never a card holding stacked labels.
 
@@ -85,10 +85,11 @@ Sentence case everywhere. No other sizes.
 | InfoBar | Status that stays in the page | Severity icon, bold title, message, optional action and close button. Info (accent), success, warning (caution), error (critical). Blocking errors have no close button. Never a floating toast. |
 | Dialog | A decision or confirmation | One at a time. Title (subtitle style), what will happen in plain words, the main action (accent) first and Cancel last, equal widths, in a footer band. Keeps the keyboard: focus starts inside, Tab and Shift+Tab go round its controls only, Escape is Cancel. |
 | Progress | Work that takes seconds | Progress bar in the dialog with the current step in words and "Step n of m"; Cancel undoes what was done. |
-| Table | Lists of games, apps, displays | Card with a caption header row, 56 px rows, hover fill, selected fill with the accent mark. |
-| Cover grid | Games by cover | 2 : 3 covers; HDR label top left, one status tag bottom left. |
-| Tag | A short status on an item | 20 px, 4 px corners; neutral, HDR (pink) or success (green). |
-| Filter chips | Filtering a list | 28 px pills with a count; the selected one in the accent. |
+| Table | Lists of games, apps, displays | Card with a caption header row, 56 px rows, hover fill, selected fill with the accent mark. Cells hold plain text, one line each; a value that is the item's own choice is semibold, one that follows a default is secondary text. No pills in cells. |
+| HDR support icon | HDR support of a game; HDR or SDR on a display or in History | 16 px icon beside its name: pink sun (HDR), pink sun with fewer rays (limited HDR), pink sun with a plus (HDR mod), gray circle (no HDR, SDR), gray question mark (not recorded). The name is always shown, so color is never the only cue. An info button beside the column header (or at the end of the tabs in the cover grid) opens the legend as a flyout. |
+| Cover grid | Games by cover | 2 : 3 covers; the HDR support as a dark see-through chip with the white icon top left (nothing for games without HDR), one status tag bottom left. |
+| Tag | A short status on an item | 20 px, 4 px corners, no dot; neutral, HDR (pink), success (green) or failed (pink outline). |
+| View tabs | Choosing what a list shows | Text tabs: the selected one in primary text, semibold, with a 16 x 3 px accent line under it; the rest in secondary text; counts in small gray text, never in a bubble. Left and Right move between them; on narrow pages they scroll sideways. Stores or other second filters go in a drop-down beside them. |
 
 ## Writing
 US English, plain and short. Buttons say what they do ("Install", "Remove", "Check for updates"). Descriptions say what the setting does, not how it works. Messages say what happened and what to do next, without apologizing. Anything that writes outside Huedra, such as game files or graphics driver settings, lists exactly what will change before it happens.
@@ -110,3 +111,12 @@ Code: `crates/huedra-ui/ui/{theme,controls,pages,app}.slint`.
 
 Verified on this PC: dark theme at 100 % in the wide, medium and compact layouts (window widths 1000 to 540 px).
 Not verified: light theme and 150 %/200 % scaling of the new rows and dialogs.
+
+## Result (2026-12-19) — HDR support icons, view tabs (#57)
+Code: `crates/huedra-ui/ui/assets/hdr-*.svg`, `crates/huedra-ui/ui/theme.slint` (`icon-hdr*`), `crates/huedra-ui/ui/pages.slint` (`HdrSupport`, `HdrMark`, `HdrLegend`, `CoverChip`, `ViewTabs`, `Badge`), `crates/huedra-ui/ui/controls.slint`.
+- New components as listed above: HDR support icon with its legend, view tabs with a store drop-down, the cover grid's dark chip. Filter chips are gone. Tags are 20 px with 4 px corners and no dot.
+- Violet is no longer used in the UI (`violet-text` removed); `violet` stays as a spectrum stop for the logo and the Status card.
+- The Status card and History mark HDR and SDR with the same icons.
+
+Verified on this PC: the sample build in dark and light on a hidden desktop; the README Games screenshot was retaken from it.
+Not verified: 150 % and 200 % scaling; the README tour GIF was not retaken.

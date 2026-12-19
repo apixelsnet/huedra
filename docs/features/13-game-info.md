@@ -50,3 +50,11 @@ Code: `crates/huedra-core/src/gameinfo.rs` (`anticheat`, `online`, `SCHEMA`, `an
 - Cache entries carry `schema`; entries from before version 2 count as stale and are looked up again, so existing caches gain the fields without waiting 30 days.
 
 Verified on this PC: Zenless Zone Zero read as HoYoKProtect and its mod was blocked. Unit tests `reads_anticheat_and_online_play` and the staleness test cover the parsing and an older schema.
+
+## Result (2026-12-19) — the tray reads the cache (#57)
+Code: `crates/huedra-core/src/gameinfo.rs` (`CacheReader`, test `reader_follows_the_file`), `crates/huedra/src/app.rs` (`wiki` field, `start_game`, `on_launcher_reports`).
+- For **Include games that support HDR**, the tray reads `gameinfo.toml`, the file the settings window writes, only when a game without its own setting starts, and again only when the file's modified time or size changed. It sends nothing and never writes the file. A missing or damaged file counts as Unknown, so the game leaves HDR alone.
+- The settings window marks a game **HDR**, **Limited HDR**, **HDR mod** (installed, found, or PCGamingWiki `hackable`), **No HDR** or **Not recorded** (**Looking up** while it is looked up).
+
+Verified on this PC (portable copy, a stand-in program added by hand with a crafted cache entry, the status reason showing whether HDR was wanted, the stand-in in front each time): `supported` and `limited` turned HDR on, `hackable` and `not-supported` did not, and with `game_info = false` it did not. With the tray running, changing the entry from `not-supported` to `supported`, and back, changed the next start each time.
+Not verified: a real game PCGamingWiki lists with HDR (the stand-in replaces it).

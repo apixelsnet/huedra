@@ -154,7 +154,11 @@ If that worked, Huedra can switch your display. Automatic switching for games an
 
 ## 5. Set up games
 
-Most games need no setup: they are found automatically and set to **Turn HDR on**.
+Most games need no setup: they are found automatically, and every game turns HDR on unless you choose otherwise.
+
+### Choose which games use HDR
+
+To keep Windows in SDR for most games, for example with hundreds of games or a wide-gamut display, turn on **Settings › Choose the games that use HDR**. Then only the games you set to **Turn HDR on** switch HDR. To also include every game known to support HDR, turn on **Include games that support HDR** under it (it needs **Settings › Advanced › Game information and icons**). On the **Games** page, the **HDR enabled** tab lists the games that will switch.
 
 ### Check that your games are listed
 
@@ -170,11 +174,12 @@ Games installed without a store, or from a store Huedra does not read, can be ad
 
 ### Choose how a game is treated
 
-Select a game to open its details. The first choice, **When this game runs**, offers the first three:
+Select a game to open its details. The first choice, **When this game runs**, offers the first four:
 
 | Setting | Use it when |
 | --- | --- |
-| **Turn HDR on** | The normal choice. HDR is on while the game runs. |
+| **Default (…)** | The game follows **Settings › Choose the games that use HDR**; the brackets say what that does for it. Every game starts here. |
+| **Turn HDR on** | HDR is on while the game runs, whatever the default. |
 | **Leave HDR alone** | You never want Huedra to switch HDR for this game. |
 | **Let the game switch HDR** | The game has its own HDR switch and turns Windows HDR on by itself. |
 | **Wait before turning HDR on** | The game shows a launcher or splash screen first, or crashes if HDR changes while it starts. Try 5 to 10 seconds. |
@@ -202,7 +207,7 @@ HDR stays on until the game, and every program it started, has closed.
 
 For games with no HDR or poor HDR, Huedra can install a RenoDX or Luma HDR mod:
 
-1. On the **Games** page, choose the **HDR mods** filter to see which of your games have one.
+1. On the **Games** page, choose the **HDR mods** tab to see which of your games have one.
 2. Close the game, select it, and choose **Install** in its **HDR mod** section. Read the notice about the risks the first time, and check the list of changes before confirming.
 3. Start the game. To undo it, close the game and choose **Remove**.
 4. When the section later shows **Update available**, close the game and choose **Update** to get the mod's newest version.
@@ -422,7 +427,7 @@ Work through these in order:
 
 1. **Mode:** the **Status** page must show **Automatic** mode, not paused.
 2. **Listed:** the game must be on the **Games** page. If not, choose **Find new games**, or **Add game** and select its program file.
-3. **Setting:** the game must be set to **Turn HDR on**. Choosing **Never use HDR for *game*** in the tray menu changes this; set it back in the game's details.
+3. **Setting:** the game's **HDR behavior** on the **Games** page must be **Enabled**. With **Settings › Choose the games that use HDR** on, set the game to **Turn HDR on** in its details. Choosing **Never use HDR for *game*** in the tray menu sets it to **Leave HDR alone**; set it back in the game's details.
 4. **Launcher:** if the game starts through a launcher, the launcher may be what Huedra sees first. Set a **Wait before turning HDR on** of 5 to 10 seconds. If the game's real program has a different name from the one listed, add it with **Add game**.
 5. **Display:** **Let Huedra control HDR** must be on for the display the game is on, on the **Displays** page.
 
