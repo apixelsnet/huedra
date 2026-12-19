@@ -29,6 +29,7 @@ pub(crate) const WM_PROCESS_EXIT: u32 = WM_APP + 2;
 pub(crate) const WM_WAKE: u32 = WM_APP + 3;
 pub(crate) const WM_STEAM_APP: u32 = WM_APP + 4;
 pub(crate) const WM_SWITCHED: u32 = WM_APP + 5;
+pub(crate) const WM_XBOX_LAUNCH: u32 = WM_APP + 6;
 /// `NIN_KEYSELECT`: the icon was chosen with the keyboard.
 const NIN_KEYSELECT: u32 = NIN_SELECT | 1;
 const CLASS_NAME: PCWSTR = w!("HuedraTray");
@@ -70,6 +71,10 @@ pub enum Event {
     /// Steam reports another running game: its app id, 0 for none (see
     /// [`crate::registry::watch_steam_running_app`]).
     SteamApp(u32),
+    /// The games Gaming Services (the Xbox app) is starting changed; read
+    /// them with [`crate::registry::xbox_launching_pids`] (see
+    /// [`crate::registry::watch_xbox_launches`]).
+    XboxLaunch,
     /// The HDR worker finished a batch of changes (see
     /// [`crate::switcher::Switcher`]).
     Switched,
@@ -269,6 +274,7 @@ unsafe extern "system" fn window_proc(
         WM_PROCESS_EXIT => u32::try_from(wparam.0).ok().map(Event::ProcessExited),
         WM_WAKE => Some(Event::Wake),
         WM_STEAM_APP => u32::try_from(wparam.0).ok().map(Event::SteamApp),
+        WM_XBOX_LAUNCH => Some(Event::XboxLaunch),
         WM_SWITCHED => Some(Event::Switched),
         // PBT_APMPOWERSTATUSCHANGE
         WM_POWERBROADCAST if wparam.0 == 0x000A => Some(Event::PowerChanged),

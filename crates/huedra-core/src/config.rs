@@ -352,10 +352,15 @@ pub struct GameSettings {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub launch_with_hdr: bool,
     /// Turn HDR on as soon as Steam reports the game running, before its
-    /// window shows (Steam games only; see `steam_start`). Unset means on;
-    /// only a game switched off writes `false`. See [`Config::steam_start`].
+    /// window shows (Steam games only; see `early_start`). Unset means on;
+    /// only a game switched off writes `false`. See [`Config::early_start`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steam_start: Option<bool>,
+    /// Turn HDR on as soon as the Xbox app starts the game, before its
+    /// window shows (Xbox games only; see `early_start`). Unset means on;
+    /// only a game switched off writes `false`. See [`Config::early_start`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xbox_start: Option<bool>,
     /// Windows Auto HDR for the game's programs; unset follows
     /// [`General::auto_hdr`].
     #[serde(default, skip_serializing_if = "is_windows_auto_hdr")]
@@ -402,6 +407,7 @@ impl GameSettings {
             hold: None,
             launch_with_hdr: false,
             steam_start: None,
+            xbox_start: None,
             auto_hdr: AutoHdr::Windows,
             rtx_hdr: None,
             programs: Vec::new(),
@@ -603,18 +609,35 @@ impl Config {
         })
     }
 
-    /// Whether "Turn HDR on when I press Play in Steam" is on for a game:
-    /// on unless the game was switched off.
-    pub fn steam_start(&self, id: &GameId) -> bool {
-        self.game(id).and_then(|s| s.steam_start).unwrap_or(true)
+    /// Whether HDR turns on when the game's launcher starts it ("When I
+    /// press Play in Steam", "When I press Play in the Xbox app"): on unless
+    /// the game was switched off; always off for other stores.
+    pub fn early_start(&self, game: &Game) -> bool {
+        let settings = self.game(&game.id);
+        let switch = match game.store {
+            Store::Steam => settings.and_then(|s| s.steam_start),
+            Store::Xbox => settings.and_then(|s| s.xbox_start),
+            _ => return false,
+        };
+        switch.unwrap_or(true)
     }
 
-    /// The trigger that turns HDR on when Steam starts a game, for a Steam
-    /// game set to "Turn HDR on" with "Turn HDR on when I press Play in
-    /// Steam" on: no delay (its window is not there yet), the game's hold
-    /// time.
-    pub fn steam_start_trigger(&self, game: &Game) -> Option<Trigger> {
-        if game.store != Store::Steam || !self.steam_start(&game.id) {
+    /// Switches [`Self::early_start`] for a game. On is the default and is
+    /// not written; games of other stores are left as they are.
+    pub fn set_early_start(&mut self, game: &Game, on: bool) {
+        let value = (!on).then_some(false);
+        match game.store {
+            Store::Steam => self.game_mut(&game.id).steam_start = value,
+            Store::Xbox => self.game_mut(&game.id).xbox_start = value,
+            _ => {}
+        }
+    }
+
+    /// The trigger that turns HDR on when the game's launcher starts it, for
+    /// a game set to "Turn HDR on" with [`Self::early_start`] on: no delay
+    /// (its window is not there yet), the game's hold time.
+    pub fn early_start_trigger(&self, game: &Game) -> Option<Trigger> {
+        if !self.early_start(game) {
             return None;
         }
         self.trigger_for(game).map(|trigger| Trigger {
@@ -886,7 +909,7 @@ mod tests {
     }
 
     #[test]
-    fn steam_start_trigger() {
+    fn early_start_trigger() {
         let game = |store: Store, id: &str| Game {
             id: GameId::new(store, id),
             name: "Battlefield 6".into(),
@@ -897,13 +920,13 @@ mod tests {
         let steam = game(Store::Steam, "2807960");
         let mut config = Config::default();
         assert!(
-            config.steam_start_trigger(&steam).is_some(),
+            config.early_start_trigger(&steam).is_some(),
             "on by default, with no entry for the game"
         );
         let settings = config.game_mut(&steam.id);
         settings.start_delay = Some(Seconds(8));
         settings.hold = Some(Seconds(4));
-        let trigger = config.steam_start_trigger(&steam);
+        let trigger = config.early_start_trigger(&steam);
         assert_eq!(
             trigger.as_ref().map(|t| (t.delay, t.hold)),
             Some((Duration::ZERO, Duration::from_secs(4))),
@@ -914,22 +937,56 @@ mod tests {
             text.contains("steam:2807960") && !text.contains("steam_start"),
             "the default is not written"
         );
-        config.game_mut(&steam.id).steam_start = Some(false);
-        assert!(config.steam_start_trigger(&steam).is_none(), "switched off");
+        config.set_early_start(&steam, false);
+        assert!(config.early_start_trigger(&steam).is_none(), "switched off");
         let text = toml::to_string(&config).unwrap_or_default();
         assert!(text.contains("steam_start = false"), "off is written");
-        config.game_mut(&steam.id).steam_start = None;
+        config.set_early_start(&steam, true);
+        assert!(config.early_start(&steam), "back on");
+        let text = toml::to_string(&config).unwrap_or_default();
+        assert!(!text.contains("steam_start"), "on is not written");
         config.game_mut(&steam.id).hdr = GameHdr::GameControls;
         assert!(
-            config.steam_start_trigger(&steam).is_none(),
+            config.early_start_trigger(&steam).is_none(),
             "only for Turn HDR on"
         );
         let epic = game(Store::Epic, "Fn");
-        assert!(config.steam_start_trigger(&epic).is_none(), "Steam only");
+        assert!(!config.early_start(&epic), "not for other stores");
+        assert!(config.early_start_trigger(&epic).is_none(), "no trigger");
+        config.set_early_start(&epic, false);
+        assert!(config.game(&epic.id).is_none(), "other stores not written");
         let old = Config::parse("[[game]]\nid = \"steam:1\"\nsteam_start = true\n").ok();
         assert!(
-            old.is_some_and(|c| c.steam_start(&GameId::from_raw("steam:1"))),
+            old.is_some_and(|c| c.early_start(&game(Store::Steam, "1"))),
             "1.1.1 files still read"
+        );
+    }
+
+    #[test]
+    fn xbox_start_trigger() {
+        let forza = Game {
+            id: GameId::new(Store::Xbox, "Forza Horizon 5"),
+            name: "Forza Horizon 5".into(),
+            store: Store::Xbox,
+            install_dir: r"E:\XboxGames\Forza Horizon 5\Content".into(),
+            exe: None,
+        };
+        let mut config = Config::default();
+        assert!(
+            config.early_start_trigger(&forza).is_some(),
+            "on by default"
+        );
+        config.set_early_start(&forza, false);
+        assert!(config.early_start_trigger(&forza).is_none(), "switched off");
+        let text = toml::to_string(&config).unwrap_or_default();
+        assert!(
+            text.contains("xbox_start = false") && !text.contains("steam_start"),
+            "its own key"
+        );
+        let read = Config::parse(&text).ok();
+        assert!(
+            read.is_some_and(|c| !c.early_start(&forza)),
+            "read back off"
         );
     }
 

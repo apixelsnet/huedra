@@ -1641,7 +1641,8 @@ fn detail_of(state: &State, game: &Game) -> GameDetail {
             (Store::Steam, Some(exe)) => launch::steam_option(&exe).into(),
             _ => Default::default(),
         },
-        steam_start: state.config.steam_start(&game.id),
+        early_start: state.config.early_start(game),
+        xbox: game.store == Store::Xbox,
         shortcut: can_shortcut(game),
         launch_note: state
             .launch_note
@@ -1882,12 +1883,12 @@ fn wire_games(ui: &SettingsWindow) {
         });
     });
     let r = refresh.clone();
-    ui.on_set_game_steam_start(move |id, on| {
+    ui.on_set_game_early_start(move |id, on| {
         r(&|s| {
-            edit(s, |c| {
-                // On is the default and is not written.
-                c.game_mut(&GameId::from_raw(id.as_str())).steam_start = (!on).then_some(false);
-            });
+            let id = GameId::from_raw(id.as_str());
+            if let Some(game) = s.games.iter().find(|g| g.id == id).cloned() {
+                edit(s, |c| c.set_early_start(&game, on));
+            }
         });
     });
     let r = refresh.clone();

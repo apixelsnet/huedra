@@ -9,6 +9,7 @@ Changes that matter to people using Huedra (not the project's own build and work
 - **Get the Windows HDR Calibration app**: on the **Displays** page, an HDR display without an HDR color profile links to Microsoft's free calibration app, which tells Windows and games how bright the display really gets.
 - **HDR mod updates**: once a day Huedra checks whether a mod it installed has a newer version. The game's **HDR mod** section then shows **Update available** and **Update**, which swaps the old version for the new one and keeps the mod's settings.
 - **Back up and restore settings** under **Settings › Advanced**: save every setting, with each game's own, to a file, and load it again, for example on a new PC.
+- **When I press Play in the Xbox app**: like the Steam switch, HDR turns on as soon as the Xbox app starts a game, a few seconds before the game's own program, for games that check HDR only while they start (reported for Forza Horizon 5). On by default for every Xbox app game set to **Turn HDR on**; switch it off in the game's details under **Turn HDR on before the game starts**.
 - **Emulators**: RetroArch, Dolphin, PCSX2, RPCS3, PPSSPP, DuckStation, Cemu, Xenia Canary, Ryujinx, shadPS4 and xemu are listed on the **Games** page under **Emulators**, so they get HDR settings of their own.
 
 ### Changed
