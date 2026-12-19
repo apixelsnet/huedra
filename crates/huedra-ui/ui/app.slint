@@ -195,7 +195,7 @@ export component SettingsWindow inherits Window {
     callback open-wiki(string);
     callback remove-game(string);
     callback create-shortcut(string);
-    callback set-game-steam-start(string, bool);
+    callback set-game-early-start(string, bool);
     // The installed color profiles, "Windows default" first.
     in property <[string]> sdr-profiles;
     // "As set in Windows", then the main display's modes.
@@ -600,8 +600,8 @@ export component SettingsWindow inherits Window {
                 create-shortcut(id) => {
                     root.create-shortcut(id);
                 }
-                set-steam-start(id, on) => {
-                    root.set-game-steam-start(id, on);
+                set-early-start(id, on) => {
+                    root.set-game-early-start(id, on);
                 }
                 sdr-profiles: root.sdr-profiles;
                 hdr-profiles: root.hdr-profiles;

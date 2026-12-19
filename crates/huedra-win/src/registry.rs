@@ -1,6 +1,7 @@
 //! Registry access: reading store keys, the start-up entry, the "Start with
 //! HDR" entry in Explorer's menu, the Windows light or dark app setting,
-//! NVIDIA's RTX Video HDR switch and the game Steam runs.
+//! NVIDIA's RTX Video HDR switch, the game Steam runs and the games the
+//! Xbox app is starting.
 //! Everything Huedra writes is under `HKEY_CURRENT_USER` and removed by
 //! [`remove_all`].
 //! Feature docs: `04-game-library.md`, `05-video.md`, `06-launch-with-hdr.md`,
@@ -10,15 +11,15 @@ use huedra_core::library::registry::RegistryEntry;
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, WAIT_OBJECT_0};
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_NOTIFY, KEY_READ, KEY_WOW64_32KEY,
-    REG_NOTIFY_CHANGE_LAST_SET, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ,
-    RRF_RT_REG_MULTI_SZ, RRF_RT_REG_SZ, RegCloseKey, RegDeleteKeyValueW, RegDeleteKeyW,
-    RegDeleteTreeW, RegEnumKeyExW, RegGetValueW, RegNotifyChangeKeyValue, RegOpenKeyExW,
-    RegQueryInfoKeyW, RegSetKeyValueW,
+    REG_NOTIFY_CHANGE_LAST_SET, REG_NOTIFY_CHANGE_NAME, REG_NOTIFY_FILTER, REG_SZ,
+    RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_MULTI_SZ, RRF_RT_REG_SZ, RegCloseKey,
+    RegDeleteKeyValueW, RegDeleteKeyW, RegDeleteTreeW, RegEnumKeyExW, RegGetValueW,
+    RegNotifyChangeKeyValue, RegOpenKeyExW, RegQueryInfoKeyW, RegSetKeyValueW,
 };
 use windows::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObject};
 use windows::core::{HSTRING, PWSTR};
 
-use crate::event_loop::{WM_STEAM_APP, Waker};
+use crate::event_loop::{WM_STEAM_APP, WM_XBOX_LAUNCH, Waker};
 use crate::handle::OwnedHandle;
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -37,6 +38,13 @@ const THEME_VALUE: &str = "AppsUseLightTheme";
 /// runs.
 const STEAM_KEY: &str = r"Software\Valve\Steam";
 const STEAM_RUNNING_VALUE: &str = "RunningAppID";
+/// Gaming Services' key for this user: while it starts an Xbox app game,
+/// the subkey `Package\<package full name>` holds [`XBOX_LAUNCH_VALUE`].
+const GAMING_SERVICES_KEY: &str = r"Software\Microsoft\GamingServices";
+const XBOX_PACKAGES_KEY: &str = r"Software\Microsoft\GamingServices\Package";
+/// The process id of the game's `gamelaunchhelper.exe`, written as Gaming
+/// Services starts it and removed once the game runs.
+const XBOX_LAUNCH_VALUE: &str = "StartLaunchPid";
 /// The display adapters' device class; each adapter has a numbered subkey
 /// (`0000`, `0001`, ...) where its driver keeps settings.
 const DISPLAY_CLASS_KEY: &str =
@@ -420,7 +428,7 @@ pub fn apps_use_light_theme() -> bool {
 /// process. Returns `false` when the setting cannot be watched.
 pub fn watch_light_theme(changed: impl Fn(bool) + Send + 'static) -> bool {
     let mut light = apps_use_light_theme();
-    watch_values(THEME_KEY, "huedra-theme", move || {
+    watch_values(THEME_KEY, "huedra-theme", Depth::Values, move || {
         let now = apps_use_light_theme();
         if now != light {
             light = now;
@@ -445,7 +453,7 @@ pub fn steam_running_app() -> u32 {
 /// watched (Steam was never installed for this user).
 pub fn watch_steam_running_app(waker: Waker) -> bool {
     let mut running = steam_running_app();
-    watch_values(STEAM_KEY, "huedra-steam", move || {
+    watch_values(STEAM_KEY, "huedra-steam", Depth::Values, move || {
         let now = steam_running_app();
         if now != running {
             running = now;
@@ -454,12 +462,61 @@ pub fn watch_steam_running_app(waker: Waker) -> bool {
     })
 }
 
-/// Calls `changed` whenever values directly under the `HKEY_CURRENT_USER`
-/// key `path` may have been written, on a thread of its own that lives as
-/// long as the process. The notification is armed before each call, so a
-/// write that lands while `changed` reads is not missed; `changed` also
-/// runs once at the start and compares with what it read before.
-fn watch_values(path: &str, thread: &str, mut changed: impl FnMut() + Send + 'static) -> bool {
+/// The process ids of the `gamelaunchhelper.exe` programs through which
+/// Gaming Services (the Xbox app's Play) is starting games right now; empty
+/// when none (or no Gaming Services). Each id is written as Gaming Services
+/// starts the program, seconds before the game's own program, and removed
+/// about a second after the game has started.
+pub fn xbox_launching_pids() -> Vec<u32> {
+    let Some(packages) = open(Hive::CurrentUser, XBOX_PACKAGES_KEY) else {
+        return Vec::new();
+    };
+    subkey_names(&packages)
+        .iter()
+        .filter_map(|name| open(Hive::CurrentUser, &format!(r"{XBOX_PACKAGES_KEY}\{name}")))
+        .filter_map(|package| read_dword(&package, XBOX_LAUNCH_VALUE))
+        .filter(|&pid| pid != 0)
+        .collect()
+}
+
+/// Reports [`Event::XboxLaunch`](crate::event_loop::Event::XboxLaunch) each
+/// time [`xbox_launching_pids`] changes, from a thread of its own that lives
+/// as long as the process. Only reads Gaming Services' key in the registry;
+/// nothing touches the Xbox app, Gaming Services or the game. Returns
+/// `false` when the key cannot be watched (Gaming Services never ran for
+/// this user).
+pub fn watch_xbox_launches(waker: Waker) -> bool {
+    let mut launching = xbox_launching_pids();
+    watch_values(GAMING_SERVICES_KEY, "huedra-xbox", Depth::Tree, move || {
+        let now = xbox_launching_pids();
+        if now != launching {
+            launching = now;
+            waker.post(WM_XBOX_LAUNCH, 0);
+        }
+    })
+}
+
+/// How much of a key [`watch_values`] watches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Depth {
+    /// The values directly under the key.
+    Values,
+    /// The key's values and every key below it, added, removed or written.
+    Tree,
+}
+
+/// Calls `changed` whenever values under the `HKEY_CURRENT_USER` key `path`
+/// may have been written (directly under it, or anywhere below it for
+/// [`Depth::Tree`]), on a thread of its own that lives as long as the
+/// process. The notification is armed before each call, so a write that
+/// lands while `changed` reads is not missed; `changed` also runs once at
+/// the start and compares with what it read before.
+fn watch_values(
+    path: &str,
+    thread: &str,
+    depth: Depth,
+    mut changed: impl FnMut() + Send + 'static,
+) -> bool {
     let mut key = HKEY::default();
     // SAFETY: opens a key for change notifications; `key` receives the handle.
     let status = unsafe {
@@ -483,6 +540,10 @@ fn watch_values(path: &str, thread: &str, mut changed: impl FnMut() + Send + 'st
         key,
         event: OwnedHandle(event),
     };
+    let filter: REG_NOTIFY_FILTER = match depth {
+        Depth::Values => REG_NOTIFY_CHANGE_LAST_SET,
+        Depth::Tree => REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_CHANGE_NAME,
+    };
     std::thread::Builder::new()
         .name(thread.into())
         .spawn(move || {
@@ -495,8 +556,8 @@ fn watch_values(path: &str, thread: &str, mut changed: impl FnMut() + Send + 'st
                 let status = unsafe {
                     RegNotifyChangeKeyValue(
                         watched.key.0,
-                        false,
-                        REG_NOTIFY_CHANGE_LAST_SET,
+                        depth == Depth::Tree,
+                        filter,
                         Some(watched.event.0),
                         true,
                     )

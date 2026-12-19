@@ -185,6 +185,7 @@ Select a game to open its details. The first choice, **When this game runs**, of
 Some games misbehave when HDR changes while they start, or gray out their HDR settings because HDR was still off when they checked. For those, start the game with HDR already on:
 
 - **Steam (recommended):** **When I press Play in Steam** is on by default (in the game's details, under **Turn HDR on before the game starts**). HDR turns on as soon as Steam reports the game running, about a second after you choose **Play** and before the game's window shows. Huedra only reads which game Steam reports as running and never touches the game, so this works with anti-cheat.
+- **Xbox app:** **When I press Play in the Xbox app** is on by default (in the game's details, under **Turn HDR on before the game starts**). HDR turns on as soon as the Xbox app's Gaming Services starts the game, a few seconds before the game's own program. Huedra only reads which game Gaming Services reports as starting and never touches the game, so this works with anti-cheat.
 - **Steam launch option** (games without anti-cheat; anti-cheat such as Battlefield 6's may end a game started this way):
   1. Open the game's details in Huedra and copy the launch option under **When I press Play in Steam** (**Another way**).
   2. In Steam, right-click the game › **Properties** › **General** › **Launch options**.
@@ -430,11 +431,11 @@ Work through these in order:
 The game does not cope with HDR changing while it starts. Either:
 
 - set a **Wait before turning HDR on** so HDR changes after it has started, or
-- start it with HDR already on: for a Steam game check that **When I press Play in Steam** (under **Turn HDR on before the game starts**) is on, otherwise use a desktop shortcut or **Start with HDR** (see [section 5](#games-that-need-hdr-on-before-they-start)).
+- start it with HDR already on: for a Steam game check that **When I press Play in Steam** (under **Turn HDR on before the game starts**) is on, for an Xbox app game **When I press Play in the Xbox app**, otherwise use a desktop shortcut or **Start with HDR** (see [section 5](#games-that-need-hdr-on-before-they-start)).
 
 #### A game's HDR settings are grayed out
 
-The game checked HDR while it started, before Huedra turned it on: Huedra waits for the game's window. Start it with HDR already on (see above). For a Steam game, **When I press Play in Steam** (under **Turn HDR on before the game starts**) (on by default) is the way that also works with anti-cheat.
+The game checked HDR while it started, before Huedra turned it on: Huedra waits for the game's window. Start it with HDR already on (see above). For a Steam game, **When I press Play in Steam** (under **Turn HDR on before the game starts**) (on by default) is the way that also works with anti-cheat; for an Xbox app game, **When I press Play in the Xbox app**.
 
 #### HDR switches off and on twice when a game starts or restarts
 

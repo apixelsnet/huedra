@@ -41,7 +41,7 @@ Windows HDR makes HDR games and video look as intended, but it makes the desktop
 | **HDR video** | VLC, mpv, MPC-HC, MPC-BE and PotPlayer, by the title of the file playing. YouTube and streaming sites through the Huedra browser extension. RTX Video HDR aware. |
 | **The right display** | Only the display showing the game or video switches, and HDR follows the window to another display. Always HDR mode and the shortcut switch only the main display, unless you choose every display. Each game's details give the peak brightness to set in the game, and a display without an HDR color profile links to the Windows HDR Calibration app. |
 | **Quick panel** | A click on the tray icon shows whether HDR is on and why, the mode, and a switch per display, with Pause and Never use HDR for the game running, without opening the window. |
-| **Start with HDR** | For games that misbehave when HDR changes while they start: a Steam launch option, a desktop shortcut, or a File Explorer menu entry turns HDR on first. |
+| **Start with HDR** | For games that misbehave when HDR changes while they start: HDR turns on as soon as you press Play in Steam or the Xbox app, or a Steam launch option, a desktop shortcut, or a File Explorer menu entry turns HDR on first. |
 | **Light on the system** | One small executable, no installer, no background polling: Huedra waits for Windows to report a change. About 2 MB of memory. |
 | **Safe by design** | Runs without administrator rights. Never reads or writes another program's memory. Updates install only with a valid signature, and keep your settings. |
 | **Private** | No accounts and no telemetry. See [PRIVACY.md](PRIVACY.md). |
@@ -76,7 +76,7 @@ The [setup guide](docs/SETUP.md) walks through installing, testing, the browser 
 ## Frequently asked questions
 
 **Is it safe to use with anti-cheat software?**
-Huedra reads only the name and path of the program in front and waits for programs to close. It never reads or writes another program's memory and never injects code. No game publisher has reviewed it, so this cannot be guaranteed. HDR mods are different: they change game files, so Huedra won't install one in a game that PCGamingWiki lists with anti-cheat, and warns about games with online play.
+Huedra reads only the name and path of the program in front, and which game Steam or the Xbox app reports starting, and waits for programs to close. It never reads or writes another program's memory and never injects code. No game publisher has reviewed it, so this cannot be guaranteed. HDR mods are different: they change game files, so Huedra won't install one in a game that PCGamingWiki lists with anti-cheat, and warns about games with online play.
 
 **Why does Windows SmartScreen show a warning?**
 Huedra does not yet have a Windows code-signing certificate. Choose **More info** and **Run anyway**. Every release is signed with the project's own key, and updates are installed only when that signature is valid.

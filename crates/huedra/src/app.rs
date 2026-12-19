@@ -12,6 +12,7 @@ use huedra_core::color::{self, ColorState, GameColor};
 use huedra_core::command::{TrayStart, startup_command, startup_program};
 use huedra_core::config::{Config, GameHdr, ManualDisplays, UpdatePolicy};
 use huedra_core::display::{Display, DisplayId, HdrState};
+use huedra_core::early_start::{self, EarlyStarts, Launcher};
 use huedra_core::engine::{
     Action, Engine, Mode, Note, NoteKind, Outcome, Phase, Status, Target, Trigger, TriggerId,
 };
@@ -20,11 +21,10 @@ use huedra_core::graphics;
 use huedra_core::icon::TrayIcon;
 use huedra_core::ipc::{DisplayReport, HistoryEntry, HistoryKind, Request, Response, StatusReport};
 use huedra_core::launch;
-use huedra_core::library::{Game, GameId, Library};
+use huedra_core::library::{Game, GameId, Library, Store};
 use huedra_core::logfile::{self, LogFile};
 use huedra_core::mode::DisplayMode;
 use huedra_core::shortcut::Binding;
-use huedra_core::steam_start::{self, SteamStarts};
 use huedra_core::tracker::{Exit, Pid, Tracker};
 use huedra_core::update::{self, UpdateState, Version};
 use huedra_core::video::{self, PlayerHdr, VideoApp, VideoKind};
@@ -46,8 +46,8 @@ const FOLLOW_TIMER: TimerId = TimerId(2);
 const VIDEO_TIMER: TimerId = TimerId(3);
 /// The daily update check; runs only in builds that can update.
 const UPDATE_TIMER: TimerId = TimerId(4);
-/// Ends early starts whose game never appeared (see `steam_start::GRACE`).
-const STEAM_TIMER: TimerId = TimerId(5);
+/// Ends early starts whose game never appeared (see `early_start::GRACE`).
+const EARLY_START_TIMER: TimerId = TimerId(5);
 /// Display modes are set this long after HDR switched, and tried again
 /// after it when Windows refused: right after an HDR change the display is
 /// still settling and Windows refuses every mode (seen on this PC).
@@ -160,8 +160,9 @@ struct App {
     video_polling: bool,
     /// Running `huedra launch` processes; HDR is held while each lives.
     launches: HashMap<Pid, ExitWatch>,
-    /// Steam games that got HDR when Steam started them.
-    steam_starts: SteamStarts,
+    /// Games that got HDR when their launcher (Steam, the Xbox app) started
+    /// them.
+    early_starts: EarlyStarts,
     displays: Vec<Display>,
     /// Color profiles running games ask for, and the changes to undo.
     colors: ColorState,
@@ -265,7 +266,12 @@ impl App {
             foreground: 0,
             video_polling: false,
             launches: HashMap::new(),
-            steam_starts: SteamStarts::new(registry::steam_running_app()),
+            early_starts: EarlyStarts::new(
+                early_start::steam_game(registry::steam_running_app())
+                    .into_iter()
+                    .collect(),
+                Vec::new(),
+            ),
             update_due: false,
             update_available,
             offer_update: false,
@@ -300,8 +306,10 @@ impl App {
         let mut outcome = outcome;
         outcome.actions.extend(more.actions);
         outcome.notes.extend(more.notes);
-        // Read only; without Steam there is nothing to watch.
+        // Read only; without Steam or Gaming Services there is nothing to
+        // watch.
         registry::watch_steam_running_app(host.waker());
+        registry::watch_xbox_launches(host.waker());
         app.apply(host, now, outcome);
         // Profiles left changed by a run that did not end normally go back.
         app.sync_colors();
@@ -359,7 +367,7 @@ impl App {
                 self.apply(host, now, outcome);
             }
             Event::Timer(FOLLOW_TIMER) => self.on_follow_tick(host, now),
-            Event::Timer(STEAM_TIMER) => self.on_steam_tick(host, now),
+            Event::Timer(EARLY_START_TIMER) => self.on_early_start_tick(host, now),
             Event::Timer(DISPLAY_TIMER) => {
                 host.kill_timer(DISPLAY_TIMER);
                 self.on_display_change(host, now);
@@ -368,7 +376,14 @@ impl App {
                 host.kill_timer(MODE_TIMER);
                 self.sync_modes();
             }
-            Event::SteamApp(app_id) => self.on_steam_app(host, now, app_id),
+            Event::SteamApp(app_id) => {
+                let games = early_start::steam_game(app_id).into_iter().collect();
+                self.on_launcher_reports(host, now, Launcher::Steam, games);
+            }
+            Event::XboxLaunch => {
+                let games = self.xbox_launching_games();
+                self.on_launcher_reports(host, now, Launcher::Xbox, games);
+            }
             Event::Timer(VIDEO_TIMER) => self.on_video_tick(host, now),
             Event::Timer(UPDATE_TIMER) => {
                 // Timers repeat: the next check is a day later.
@@ -500,7 +515,7 @@ impl App {
             self.log_line(&format!("{} started.", game.name));
             if let Some(mut trigger) = trigger {
                 trigger.target = self.game_target(&id);
-                self.follow_steam_start(host, now, &id, &trigger.target);
+                self.follow_early_start(host, now, &id, &trigger.target);
                 let outcome = self.engine.trigger_started(now, id, trigger);
                 self.apply(host, now, outcome);
             }
@@ -564,7 +579,7 @@ impl App {
         };
         self.find_game_window(pid);
         let target = self.game_target(&id);
-        self.follow_steam_start(host, now, &id, &target);
+        self.follow_early_start(host, now, &id, &target);
         let outcome = self.engine.retarget(now, &id, target);
         if outcome != Outcome::default() {
             self.apply(host, now, outcome);
@@ -1172,7 +1187,7 @@ impl App {
                 self.log_line(&format!("{label} ended."));
                 let outcome = self.engine.trigger_ended(now, &id);
                 self.apply(host, now, outcome);
-                self.end_steam_start(host, now, &id);
+                self.end_early_start(host, now, &id);
                 self.sync_colors();
                 self.sync_modes();
             }
@@ -1217,7 +1232,7 @@ impl App {
         for id in expired {
             let outcome = self.engine.trigger_ended(now, &id);
             self.apply(host, now, outcome);
-            self.end_steam_start(host, now, &id);
+            self.end_early_start(host, now, &id);
         }
         if any_expired {
             self.sync_colors();
@@ -1344,87 +1359,107 @@ impl App {
         self.target_for(&main)
     }
 
-    // --- HDR when Steam starts a game ------------------------------------
+    // --- HDR when a launcher starts a game -------------------------------
 
-    /// Steam reports another running game. A game set to "Turn HDR on when
-    /// Steam starts it" gets HDR now, before its window shows.
-    fn on_steam_app(&mut self, host: &EventLoop, now: Instant, app_id: u32) {
-        if let Some(app_id) = self.steam_starts.steam_reports(app_id, now) {
+    /// The Xbox app games Gaming Services is starting: each `StartLaunchPid`
+    /// is the game's `gamelaunchhelper.exe`, inside the game's folder.
+    fn xbox_launching_games(&self) -> Vec<GameId> {
+        let mut games: Vec<GameId> = registry::xbox_launching_pids()
+            .into_iter()
+            .filter_map(process::image_path)
+            .filter_map(|path| self.library.find(&path))
+            .filter(|game| game.store == Store::Xbox)
+            .map(|game| game.id.clone())
+            .collect();
+        games.sort();
+        games.dedup();
+        games
+    }
+
+    /// A launcher reports other games starting or running. A game with the
+    /// launcher's switch on ("When I press Play in Steam", "When I press
+    /// Play in the Xbox app") gets HDR now, before its window shows.
+    fn on_launcher_reports(
+        &mut self,
+        host: &EventLoop,
+        now: Instant,
+        launcher: Launcher,
+        games: Vec<GameId>,
+    ) {
+        for game in self.early_starts.reports(launcher, games, now) {
             let trigger = self
                 .library
-                .get(&steam_start::game_id(app_id))
-                .and_then(|game| self.config.steam_start_trigger(game));
+                .get(&game)
+                .and_then(|game| self.config.early_start_trigger(game));
             if let Some(mut trigger) = trigger {
-                self.steam_starts.started(app_id);
+                self.early_starts.started(launcher, game.clone());
                 trigger.target = self.main_target();
                 self.log_line(&format!(
-                    "Steam is starting {}; HDR turns on before its window shows.",
+                    "{} is starting {}; HDR turns on before its window shows.",
+                    launcher.subject(),
                     trigger.label
                 ));
                 let outcome =
                     self.engine
-                        .trigger_started(now, steam_start::trigger_id(app_id), trigger);
+                        .trigger_started(now, early_start::trigger_id(&game), trigger);
                 self.apply(host, now, outcome);
             }
         }
-        self.schedule_steam_tick(host, now);
+        self.schedule_early_start_tick(host, now);
     }
 
-    /// Ends the early starts of games that Steam stopped reporting and
-    /// that never appeared.
-    fn on_steam_tick(&mut self, host: &EventLoop, now: Instant) {
+    /// Ends the early starts of games that their launcher stopped reporting
+    /// and that never appeared.
+    fn on_early_start_tick(&mut self, host: &EventLoop, now: Instant) {
         let tracker = &self.tracker;
-        let ended = self.steam_starts.expire(now, |app_id| {
-            tracker.is_active(&TriggerId::new(steam_start::game_id(app_id).as_str()))
+        let ended = self.early_starts.expire(now, |game| {
+            tracker.is_active(&TriggerId::new(game.as_str()))
         });
-        for app_id in ended {
-            let id = steam_start::trigger_id(app_id);
-            let label = self.engine.label(&id).unwrap_or("A Steam game").to_owned();
+        for (game, launcher) in ended {
+            let id = early_start::trigger_id(&game);
+            let label = self.engine.label(&id).unwrap_or("A game").to_owned();
             self.log_line(&format!(
-                "{label} did not appear after Steam started it; HDR is no longer kept on for it."
+                "{label} did not appear after {} started it; HDR is no longer kept on for it.",
+                launcher.name()
             ));
             let outcome = self.engine.trigger_ended(now, &id);
             self.apply(host, now, outcome);
         }
-        self.schedule_steam_tick(host, now);
+        self.schedule_early_start_tick(host, now);
     }
 
-    /// Sets [`STEAM_TIMER`] for the next grace end, or stops it.
-    fn schedule_steam_tick(&self, host: &EventLoop, now: Instant) {
-        match self.steam_starts.next_deadline() {
-            Some(at) => host.set_timer(STEAM_TIMER, at.saturating_duration_since(now)),
-            None => host.kill_timer(STEAM_TIMER),
+    /// Sets [`EARLY_START_TIMER`] for the next grace end, or stops it.
+    fn schedule_early_start_tick(&self, host: &EventLoop, now: Instant) {
+        match self.early_starts.next_deadline() {
+            Some(at) => host.set_timer(EARLY_START_TIMER, at.saturating_duration_since(now)),
+            None => host.kill_timer(EARLY_START_TIMER),
         }
     }
 
     /// Moves a game's early start to the displays the game itself wants,
     /// once its window is known; until then it keeps the main display.
-    fn follow_steam_start(&mut self, host: &EventLoop, now: Instant, id: &TriggerId, to: &Target) {
-        let Some(app_id) = GameId::from_raw(id.as_str()).steam_app_id() else {
-            return;
-        };
-        if !self.steam_starts.is_starting(app_id) || *to == Target::Only(BTreeSet::new()) {
+    fn follow_early_start(&mut self, host: &EventLoop, now: Instant, id: &TriggerId, to: &Target) {
+        let game = GameId::from_raw(id.as_str());
+        if !self.early_starts.is_starting(&game) || *to == Target::Only(BTreeSet::new()) {
             return;
         }
         let outcome = self
             .engine
-            .retarget(now, &steam_start::trigger_id(app_id), to.clone());
+            .retarget(now, &early_start::trigger_id(&game), to.clone());
         if outcome != Outcome::default() {
             self.apply(host, now, outcome);
         }
     }
 
     /// The game's own trigger ended: its early start ends with it.
-    fn end_steam_start(&mut self, host: &EventLoop, now: Instant, id: &TriggerId) {
-        let Some(app_id) = GameId::from_raw(id.as_str()).steam_app_id() else {
-            return;
-        };
-        if self.steam_starts.game_ended(app_id) {
+    fn end_early_start(&mut self, host: &EventLoop, now: Instant, id: &TriggerId) {
+        let game = GameId::from_raw(id.as_str());
+        if self.early_starts.game_ended(&game) {
             let outcome = self
                 .engine
-                .trigger_ended(now, &steam_start::trigger_id(app_id));
+                .trigger_ended(now, &early_start::trigger_id(&game));
             self.apply(host, now, outcome);
-            self.schedule_steam_tick(host, now);
+            self.schedule_early_start_tick(host, now);
         }
     }
 
@@ -1507,17 +1542,17 @@ impl App {
         ));
         let outcome = self.engine.trigger_ended(now, id);
         self.apply(host, now, outcome);
-        self.end_steam_start(host, now, id);
+        self.end_early_start(host, now, id);
     }
 
     /// What "Never use HDR for" applies to: a game or video program that is
-    /// active, not a launch or Steam starting a game (the game's own entry
-    /// ends both).
+    /// active, not a launch or a launcher starting a game (the game's own
+    /// entry ends both).
     fn never_target(&self) -> Option<(TriggerId, String)> {
         self.engine
             .active_triggers()
             .into_iter()
-            .find(|(id, _)| !launch::is_launch(id) && !steam_start::is_steam_start(id))
+            .find(|(id, _)| !launch::is_launch(id) && !early_start::is_early_start(id))
     }
 
     fn on_menu(&mut self, host: &EventLoop, now: Instant) -> Flow {

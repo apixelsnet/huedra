@@ -63,8 +63,11 @@ export struct GameDetail {
     suggestion-index: int,
     // Steam launch option for Launch with HDR; empty for other stores.
     launch-option: string,
-    // Whether HDR turns on when Steam starts it (Steam games only).
-    steam-start: bool,
+    // Whether HDR turns on when its launcher starts it (Steam and Xbox app
+    // games only).
+    early-start: bool,
+    // Whether it comes from the Xbox app.
+    xbox: bool,
     // Whether a desktop shortcut can start it with HDR (its program is known).
     shortcut: bool,
     // Result of the last shortcut made for it.
@@ -1097,7 +1100,7 @@ component GameDetailPanel inherits Rectangle {
     callback open-wiki(string);
     callback remove-game(string);
     callback create-shortcut(string);
-    callback set-steam-start(string, bool);
+    callback set-early-start(string, bool);
     callback install-mod(string);
     callback update-mod(string);
     callback remove-mod(string);
@@ -1379,7 +1382,7 @@ component GameDetailPanel inherits Rectangle {
                 }
             }
 
-            if root.detail.launch-option != "" || root.detail.shortcut: PaneHeader {
+            if root.detail.launch-option != "" || root.detail.xbox || root.detail.shortcut: PaneHeader {
                 text: "Turn HDR on before the game starts";
             }
             if root.detail.launch-option != "": PaneRow {
@@ -1389,9 +1392,22 @@ component GameDetailPanel inherits Rectangle {
                 Toggle {
                     show-state: true;
                     accessible-label: "Turn HDR on when I press Play in Steam";
-                    checked: root.detail.steam-start;
+                    checked: root.detail.early-start;
                     toggled => {
-                        root.set-steam-start(root.detail.id, self.checked);
+                        root.set-early-start(root.detail.id, self.checked);
+                    }
+                }
+            }
+            if root.detail.xbox: PaneRow {
+                glyph: "\u{E768}";
+                title: "When I press Play in the Xbox app";
+                description: "HDR turns on before the game opens. Huedra only reads what Gaming Services reports when the Xbox app starts a game, so it suits games with anti-cheat.";
+                Toggle {
+                    show-state: true;
+                    accessible-label: "Turn HDR on when I press Play in the Xbox app";
+                    checked: root.detail.early-start;
+                    toggled => {
+                        root.set-early-start(root.detail.id, self.checked);
                     }
                 }
             }
@@ -1534,7 +1550,7 @@ export component GamesPage inherits Rectangle {
     callback open-wiki(string);
     callback remove-game(string);
     callback create-shortcut(string);
-    callback set-steam-start(string, bool);
+    callback set-early-start(string, bool);
     in property <[string]> sdr-profiles;
     in property <[string]> hdr-profiles;
     callback set-auto-hdr(string, bool);
@@ -2089,8 +2105,8 @@ export component GamesPage inherits Rectangle {
                 create-shortcut(id) => {
                     root.create-shortcut(id);
                 }
-                set-steam-start(id, on) => {
-                    root.set-steam-start(id, on);
+                set-early-start(id, on) => {
+                    root.set-early-start(id, on);
                 }
             }
         }
