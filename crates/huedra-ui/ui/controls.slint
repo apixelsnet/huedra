@@ -1185,13 +1185,63 @@ export component FlyButton inherits Rectangle {
     }
 }
 
+// The content of a tooltip, as WinUI's ToolTip: wrapped text up to 320 px
+// wide on the window's surface. It goes in a `Tooltip`, which shows it
+// near the pointer half a second after the pointer rests on its parent.
+export component TipBox inherits Rectangle {
+    in property <string> text;
+    property <length> pad-x: 9px;
+    property <length> pad-y: 7px;
+    width: min(320px, measure.preferred-width + 2 * root.pad-x);
+    // At least 32 px, the frame `Tooltip` draws under it, so none shows.
+    height: max(32px, label.preferred-height + 2 * root.pad-y);
+    border-radius: Theme.radius-control;
+    border-width: 1px;
+    border-color: Theme.divider;
+    background: Theme.surface;
+    // The text on one line, to size the box for short tips. Placed at 0,0:
+    // a child without a position counts toward the box's own size, and
+    // `Tooltip` sizes its frame by that (it made a wide bar behind the tip).
+    measure := Text {
+        x: 0;
+        y: 0;
+        visible: false;
+        text: root.text;
+        font-size: Theme.caption-size;
+        wrap: no-wrap;
+        accessible-role: none;
+    }
+    label := Text {
+        x: root.pad-x;
+        y: (root.height - self.height) / 2;
+        width: root.width - 2 * root.pad-x;
+        height: self.preferred-height;
+        text: root.text;
+        font-size: Theme.caption-size;
+        color: Theme.text;
+        wrap: word-wrap;
+        accessible-role: none;
+    }
+}
+
 // A setting inside an Expander: indented under the header's icon, with a
 // line above it unless it is the first. The control goes in as a child.
+// `tip` explains the setting in a tooltip; `description` stays on the row,
+// for what the user needs to see at once (a value, a state, why it is off).
 export component SubRow inherits Rectangle {
     in property <string> title;
     in property <string> description;
+    in property <string> tip;
     in property <bool> first;
     min-height: 52px;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+    accessible-description: root.tip;
+    if root.tip != "": Tooltip {
+        TipBox {
+            text: root.tip;
+        }
+    }
     if !root.first: Rectangle {
         x: 52px;
         y: 0;

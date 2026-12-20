@@ -5,7 +5,7 @@ import { ScrollView, ListView, AboutSlint } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import {
     FocusRing, Toggle, ActionButton, SearchBox, NumberBox, Dropdown, CopyField, TextBox,
-    IconButton, LinkButton, KeyCap, InfoBar, Expander, SubRow
+    IconButton, LinkButton, KeyCap, InfoBar, Expander, SubRow, TipBox
 } from "controls.slint";
 
 export struct GameRow {
@@ -236,16 +236,42 @@ component GameIcon inherits Rectangle {
     }
 }
 
+// A setting as a Windows settings card. `tip` explains it in a tooltip;
+// `description` stays on the card, for what the user needs to see at once
+// (a value, a state, why it is off).
 component SettingRow inherits Card {
+    // A Segoe Fluent Icons glyph before the title, as on the Expander.
+    in property <string> glyph;
     in property <string> title;
     in property <string> description;
+    in property <string> tip;
     min-height: 64px;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+    accessible-description: root.tip;
+    if root.tip != "": Tooltip {
+        TipBox {
+            text: root.tip;
+        }
+    }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
         padding-top: 10px;
         padding-bottom: 10px;
         spacing: 16px;
+        if root.glyph != "": VerticalLayout {
+            alignment: center;
+            Text {
+                width: 20px;
+                text: root.glyph;
+                font-family: Theme.icons;
+                font-size: 16px;
+                color: Theme.text;
+                horizontal-alignment: center;
+                accessible-role: none;
+            }
+        }
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
@@ -540,6 +566,7 @@ component TwoLines inherits VerticalLayout {
 }
 
 // A three-way segmented control for the mode; Left and Right change it.
+// Each mode explains itself in a tooltip.
 export component ModeSelector inherits Rectangle {
     in property <int> mode;
     callback chosen(int);
@@ -559,9 +586,17 @@ export component ModeSelector inherits Rectangle {
             animate background { duration: Theme.control; }
             accessible-role: AccessibleRole.tab;
             accessible-label: label;
+            accessible-description: tip;
             accessible-item-selected: selected;
             accessible-action-default => {
                 root.chosen(i);
+            }
+            property <string> tip: i == 0 ? "HDR turns on for games and HDR video, then off again."
+                : i == 1 ? "HDR stays on until you change the mode." : "HDR stays off until you change the mode.";
+            Tooltip {
+                TipBox {
+                    text: tip;
+                }
             }
             Text {
                 text: label;
@@ -1067,21 +1102,12 @@ export component StatusPage inherits Rectangle {
                         padding: 16px;
                         padding-top: 14px;
                         spacing: 10px;
-                        SectionTitle {
-                            text: "Mode";
-                        }
-                        ModeSelector {
-                            mode: root.mode;
-                            chosen(i) => {
-                                root.set-mode(i);
-                            }
-                        }
                         HorizontalLayout {
                             spacing: 8px;
-                            Caption {
+                            SectionTitle {
                                 horizontal-stretch: 1;
                                 vertical-alignment: center;
-                                text: "Automatic: HDR turns on for games and HDR video, then off again. Always HDR and Always SDR stay until you change them.";
+                                text: "Mode";
                             }
                             if root.hotkeys && root.mode-keys != "": Centered {
                                 KeyCap {
@@ -1089,33 +1115,51 @@ export component StatusPage inherits Rectangle {
                                 }
                             }
                         }
+                        ModeSelector {
+                            mode: root.mode;
+                            chosen(i) => {
+                                root.set-mode(i);
+                            }
+                        }
                     }
                     Rectangle {
                         height: 1px;
                         background: Theme.border;
                     }
-                    HorizontalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
-                        padding-top: 12px;
-                        padding-bottom: 12px;
-                        spacing: 16px;
-                        min-height: 60px;
-                        TwoLines {
-                            title: "Pause automatic switching";
-                            text: root.paused ? root.pause-note : "HDR stays as it is now for one hour.";
-                        }
-                        if root.hotkeys && root.pause-keys != "": Centered {
-                            KeyCap {
-                                text: root.pause-keys;
+                    // While paused, the row says until when; otherwise what
+                    // Pause does is in a tooltip.
+                    Rectangle {
+                        accessible-role: groupbox;
+                        accessible-label: "Pause automatic switching";
+                        accessible-description: root.paused ? "" : "HDR stays as it is now for one hour.";
+                        if !root.paused: Tooltip {
+                            TipBox {
+                                text: "HDR stays as it is now for one hour.";
                             }
                         }
-                        Centered {
-                            ActionButton {
-                                text: root.paused ? "Resume" : "Pause for 1 hour";
-                                enabled: root.tray-running;
-                                clicked => {
-                                    root.toggle-pause();
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            padding-top: 12px;
+                            padding-bottom: 12px;
+                            spacing: 16px;
+                            min-height: 60px;
+                            TwoLines {
+                                title: "Pause automatic switching";
+                                text: root.paused ? root.pause-note : "";
+                            }
+                            if root.hotkeys && root.pause-keys != "": Centered {
+                                KeyCap {
+                                    text: root.pause-keys;
+                                }
+                            }
+                            Centered {
+                                ActionButton {
+                                    text: root.paused ? "Resume" : "Pause for 1 hour";
+                                    enabled: root.tray-running;
+                                    clicked => {
+                                        root.toggle-pause();
+                                    }
                                 }
                             }
                         }
@@ -1203,11 +1247,21 @@ export component StatusPage inherits Rectangle {
 // ---- Games ------------------------------------------------------------
 
 // One setting in the details pane, as a Windows settings card: an icon, a
-// title and a description on the left, the control on the right.
+// title and a description on the left, the control on the right. As in
+// SettingRow, `tip` explains it in a tooltip.
 component PaneRow inherits Rectangle {
     in property <string> glyph;
     in property <string> title;
     in property <string> description;
+    in property <string> tip;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+    accessible-description: root.tip;
+    if root.tip != "": Tooltip {
+        TipBox {
+            text: root.tip;
+        }
+    }
     // At least the layout's own minimum: with a fixed one the row kept 60 px
     // and text that wraps to more lines spilled past its border.
     min-height: max(60px, row-layout.min-height);
@@ -1243,7 +1297,7 @@ component PaneRow inherits Rectangle {
                 color: Theme.text;
                 wrap: word-wrap;
             }
-            Caption {
+            if root.description != "": Caption {
                 text: root.description;
             }
         }
@@ -1365,7 +1419,7 @@ component GameDetailPanel inherits Rectangle {
             PaneRow {
                 glyph: "\u{E7FC}";
                 title: "When this game runs";
-                description: "What Huedra does with HDR while it runs.";
+                tip: "What Huedra does with HDR while the game runs.";
                 Dropdown {
                     accessible-label: "When this game runs";
                     model: ["Default (" + root.detail.default-label + ")", "Turn HDR on", "Leave HDR alone", "Let the game switch HDR"];
@@ -1403,7 +1457,7 @@ component GameDetailPanel inherits Rectangle {
             PaneRow {
                 glyph: "\u{E916}";
                 title: "Wait before turning HDR on";
-                description: "Seconds after the game's window appears.";
+                tip: "Seconds after the game's window appears.";
                 NumberBox {
                     accessible-label: "Wait before turning HDR on (seconds)";
                     minimum: 0;
@@ -1417,7 +1471,8 @@ component GameDetailPanel inherits Rectangle {
             PaneRow {
                 glyph: "\u{E823}";
                 title: "Keep HDR on after it closes";
-                description: root.detail.custom-timing ? "Seconds. This game has its own times." : "Seconds.";
+                description: root.detail.custom-timing ? "This game has its own times." : "";
+                tip: "Seconds after the game closes. Stops the screen flickering off and on when you restart the game.";
                 if root.detail.custom-timing: LinkButton {
                     text: "Reset";
                     clicked => {
@@ -1437,8 +1492,8 @@ component GameDetailPanel inherits Rectangle {
             PaneRow {
                 glyph: "\u{E706}";
                 title: "Windows Auto HDR";
-                description: root.modded ? "Off while the HDR mod is installed."
-                    : !root.detail.program-known ? "Turns SDR games into HDR. Applies once Huedra has seen the game run."
+                description: root.modded ? "Off while the HDR mod is installed." : "";
+                tip: !root.detail.program-known ? "Turns SDR games into HDR. Applies once Huedra has seen the game run."
                     : "Turns SDR games into HDR. Applies from the game's next start.";
                 Toggle {
                     show-state: true;
@@ -1454,8 +1509,8 @@ component GameDetailPanel inherits Rectangle {
                 glyph: "\u{E7F4}";
                 title: "NVIDIA RTX HDR";
                 description: !root.detail.rtx-available ? "Needs an NVIDIA graphics card and driver."
-                    : root.modded ? "Off while the HDR mod is installed."
-                    : "The driver turns SDR games into HDR. Applies from the game's next start.";
+                    : root.modded ? "Off while the HDR mod is installed." : "";
+                tip: "The NVIDIA driver turns SDR games into HDR. Applies from the game's next start.";
                 Toggle {
                     show-state: true;
                     accessible-label: "NVIDIA RTX HDR";
@@ -1550,7 +1605,7 @@ component GameDetailPanel inherits Rectangle {
             if root.sdr-profiles.length > 1: PaneRow {
                 glyph: "\u{E790}";
                 title: "Color profile in SDR";
-                description: "Used on the game's display while it runs.";
+                tip: "Used on the game's display while it runs.";
                 Dropdown {
                     accessible-label: "Color profile in SDR";
                     model: root.sdr-profiles;
@@ -1564,8 +1619,8 @@ component GameDetailPanel inherits Rectangle {
                 glyph: "\u{E790}";
                 title: "Color profile in HDR";
                 description: root.hdr-profiles.length <= 1
-                    ? "No HDR profile is installed. The Windows HDR Calibration app makes one."
-                    : "Used on the game's display while it runs.";
+                    ? "No HDR profile is installed. The Windows HDR Calibration app makes one." : "";
+                tip: "Used on the game's display while it runs.";
                 Dropdown {
                     accessible-label: "Color profile in HDR";
                     model: root.hdr-profiles;
@@ -1578,7 +1633,7 @@ component GameDetailPanel inherits Rectangle {
             if root.display-modes.length > 1: PaneRow {
                 glyph: "\u{E7F4}";
                 title: "Resolution and refresh rate";
-                description: "Set after HDR turns on, on the display the game is on.";
+                tip: "Set after HDR turns on, on the display the game is on.";
                 Dropdown {
                     accessible-label: "Resolution and refresh rate";
                     model: root.display-modes;
@@ -1595,8 +1650,8 @@ component GameDetailPanel inherits Rectangle {
             if root.detail.launch-option != "": PaneRow {
                 glyph: "\u{E768}";
                 title: "When I press Play in Steam";
-                description: !root.detail.hdr-on ? "Only for games that turn HDR on."
-                    : "HDR turns on before the game opens. Huedra only reads what Steam reports, so it suits games with anti-cheat.";
+                description: !root.detail.hdr-on ? "Only for games that turn HDR on." : "";
+                tip: "HDR turns on before the game opens. Huedra only reads what Steam reports, so it suits games with anti-cheat.";
                 Toggle {
                     show-state: true;
                     accessible-label: "Turn HDR on when I press Play in Steam";
@@ -1610,8 +1665,8 @@ component GameDetailPanel inherits Rectangle {
             if root.detail.xbox: PaneRow {
                 glyph: "\u{E768}";
                 title: "When I press Play in the Xbox app";
-                description: !root.detail.hdr-on ? "Only for games that turn HDR on."
-                    : "HDR turns on before the game opens. Huedra only reads what Gaming Services reports when the Xbox app starts a game, so it suits games with anti-cheat.";
+                description: !root.detail.hdr-on ? "Only for games that turn HDR on." : "";
+                tip: "HDR turns on before the game opens. Huedra only reads what Gaming Services reports when the Xbox app starts a game, so it suits games with anti-cheat.";
                 Toggle {
                     show-state: true;
                     accessible-label: "Turn HDR on when I press Play in the Xbox app";
@@ -1636,7 +1691,8 @@ component GameDetailPanel inherits Rectangle {
             if root.detail.shortcut: PaneRow {
                 glyph: "\u{E8E5}";
                 title: "Desktop shortcut";
-                description: root.detail.launch-note != "" ? root.detail.launch-note : "Starts the game with HDR already on.";
+                description: root.detail.launch-note;
+                tip: "Starts the game with HDR already on.";
                 ActionButton {
                     text: "Create";
                     clicked => {
@@ -1685,9 +1741,22 @@ component CoverTint inherits Rectangle {
         : tint == 3 ? #14D98A33 : tint == 4 ? #FF2D6F33 : #A9A4B640;
 }
 
+// What each view of the Games page shows, for its tooltip.
+global ViewTip {
+    pure public function text(key: string) -> string {
+        key == "all" ? "Every game Huedra found or you added."
+            : key == "hdr" ? "Games that support HDR, by PCGamingWiki, and games with an HDR mod installed."
+            : key == "on" ? "The games that turn HDR on when they start."
+            : key == "own" ? "Games with an HDR setting of their own instead of the default."
+            : key == "suggest" ? "Games where PCGamingWiki suggests another HDR setting."
+            : key == "mods" ? "Games with an HDR mod, installed or ready to install." : ""
+    }
+}
+
 // The views of the Games page as text tabs, as in the Windows 11 Photos
 // and Store apps: the selected one in semibold with a short accent line
 // under it, counts in small gray text. Left and Right move between them.
+// Each tab says what it shows in a tooltip.
 component ViewTabs inherits Rectangle {
     in property <[StoreChip]> tabs;
     in property <int> current-index;
@@ -1722,9 +1791,15 @@ component ViewTabs inherits Rectangle {
             animate background { duration: Theme.hover-time; }
             accessible-role: AccessibleRole.tab;
             accessible-label: tab.label + ", " + tab.count;
+            accessible-description: ViewTip.text(tab.key);
             accessible-item-selected: selected;
             accessible-action-default => {
                 root.chosen(i);
+            }
+            if ViewTip.text(tab.key) != "": Tooltip {
+                TipBox {
+                    text: ViewTip.text(tab.key);
+                }
             }
             label := HorizontalLayout {
                 padding-left: 10px;
@@ -1776,6 +1851,9 @@ export component GamesPage inherits Rectangle {
     // The views (All, Supports HDR, HDR enabled, Own setting, Suggestions,
     // HDR mods) and the chosen one, by index and by key.
     in property <[StoreChip]> view-tabs;
+    // The same views with their counts, for the menu that replaces the tabs
+    // when they don't fit.
+    in property <[string]> view-options;
     in property <int> view-index;
     in property <string> view: "all";
     // "All stores", then each store that has games, with its count.
@@ -1832,6 +1910,8 @@ export component GamesPage inherits Rectangle {
 
     property <bool> has-selection: root.details.length > 0;
     property <bool> list-visible: root.wide || !root.has-selection;
+    // The view tabs show while all of them fit; otherwise the Show menu.
+    property <bool> tabs-fit: tabs.width <= view-room.width;
     property <length> row-height: 56px;
     property <bool> suggest-closed;
     // The row the keyboard is on, and whether the keyboard put it there.
@@ -1929,23 +2009,39 @@ export component GamesPage inherits Rectangle {
             }
         }
         // The views as tabs, then the store menu (and in the grid, which
-        // has no column header, the legend of the HDR support icons). On
-        // narrow pages the tabs scroll sideways.
+        // has no column header, the legend of the HDR support icons). When
+        // the tabs don't fit, a "Show" menu takes their place, so every
+        // view stays one click away.
         VerticalLayout {
             spacing: 0px;
             HorizontalLayout {
                 spacing: 8px;
-                Flickable {
+                // Takes whatever room is left, without asking the tabs'
+                // width of the row, so a narrow page doesn't overflow.
+                view-room := Rectangle {
                     horizontal-stretch: 1;
+                    min-width: 0px;
+                    preferred-width: 0px;
                     height: 40px;
-                    content-width: max(self.width, tabs.width);
-                    content-height: self.height;
                     tabs := ViewTabs {
                         x: 0;
+                        y: 0;
+                        visible: root.tabs-fit;
                         tabs: root.view-tabs;
                         current-index: root.view-index;
                         chosen(i) => {
                             root.view-changed(i);
+                        }
+                    }
+                    if !root.tabs-fit: Dropdown {
+                        x: 0;
+                        y: (parent.height - self.height) / 2;
+                        width: parent.width;
+                        accessible-label: "Show";
+                        model: root.view-options;
+                        current-index: root.view-index;
+                        selected(value) => {
+                            root.view-changed(self.current-index);
                         }
                     }
                 }
@@ -1969,9 +2065,6 @@ export component GamesPage inherits Rectangle {
                 height: 1px;
                 background: Theme.border;
             }
-        }
-        if root.view == "on": Caption {
-            text: "The games that turn HDR on when they start.";
         }
         if root.view == "own" && root.own-count > 0: InfoBar {
             kind: "info";
@@ -2515,8 +2608,9 @@ export component VideoPage inherits Rectangle {
                 }
             }
             SettingRow {
+                glyph: "\u{E740}";
                 title: "Only in full screen";
-                description: "Videos in a window don't switch HDR.";
+                tip: "Videos in a window don't switch HDR.";
                 Toggle {
                     accessible-label: "Only in full screen";
                     checked: root.full-screen-only;
@@ -2526,6 +2620,7 @@ export component VideoPage inherits Rectangle {
                 }
             }
             SettingRow {
+                glyph: "\u{E714}";
                 title: "Regular video with RTX Video HDR";
                 description: root.rtx-note;
                 Toggle {
@@ -2537,8 +2632,10 @@ export component VideoPage inherits Rectangle {
                 }
             }
             SettingRow {
+                glyph: "\u{E823}";
                 title: "Keep HDR on after the video ends (seconds)";
-                description: "Stops the screen flickering off and on between episodes. " + (root.hold-custom ? "Replaces the " + root.default-hold + " seconds set under Settings › Timing." : "Uses the time set under Settings › Timing.");
+                description: root.hold-custom ? "Replaces the " + root.default-hold + " seconds set under Settings › Timing." : "";
+                tip: "Stops the screen flickering off and on between episodes. Without a time of its own, it uses the time set under Settings › Timing.";
                 if root.hold-custom: ActionButton {
                     text: "Use the default";
                     clicked => {
@@ -2571,8 +2668,9 @@ export component VideoPage inherits Rectangle {
                 text: "Browsers switch HDR only through the Huedra browser extension. It turns HDR on for HDR videos on YouTube and for full-screen video on the streaming sites you turn on below. With Regular video with RTX Video HDR on, any full-screen video with sound counts too.";
             }
             SettingRow {
+                glyph: "\u{EA86}";
                 title: "Huedra browser extension";
-                description: "For Chrome, Edge, Brave, Opera and Vivaldi, from the Chrome Web Store. For Firefox, see the setup guide.";
+                tip: "For Chrome, Edge, Brave, Opera and Vivaldi, from the Chrome Web Store. For Firefox, see the setup guide.";
                 Centered {
                     ActionButton {
                         primary: true;
@@ -2596,6 +2694,7 @@ export component VideoPage inherits Rectangle {
                 text: "These sites don't say whether a video is HDR. Turn a site on only if it plays HDR in your browser; then any full-screen video there turns HDR on.";
             }
             for site in root.sites: SettingRow {
+                glyph: "\u{E774}";
                 title: site.name;
                 description: site.address;
                 Toggle {
@@ -2843,6 +2942,7 @@ export component SetupPage inherits Rectangle {
                 }
             }
             if root.step == 1: SettingRow {
+                glyph: "\u{E774}";
                 title: "Look up HDR support on PCGamingWiki";
                 description: "Sends the Steam ID or the name of each game to pcgamingwiki.com to learn which games support HDR, and looks up icons in Discord's public list. You can change this later in Settings › Advanced.";
                 Toggle {
@@ -2887,6 +2987,7 @@ export component SetupPage inherits Rectangle {
                 }
             }
             if root.step == 2: SettingRow {
+                glyph: "\u{E7E8}";
                 title: "Start with Windows";
                 description: "Huedra starts quietly in the tray when you sign in.";
                 Toggle {
@@ -3085,8 +3186,9 @@ export component DisplaysPage inherits Rectangle {
                 text: "How displays switch";
             }
             SettingRow {
+                glyph: "\u{E7F4}";
                 title: "Switch only the display with the game or video";
-                description: "HDR turns on only where the game or video is, and follows the window if you move it. Off: all displays switch together.";
+                tip: "HDR turns on only where the game or video is, and follows the window if you move it. Off: all displays switch together.";
                 Toggle {
                     accessible-label: "Switch only the display with the game or video";
                     checked: root.content-only;
@@ -3096,8 +3198,9 @@ export component DisplaysPage inherits Rectangle {
                 }
             }
             SettingRow {
+                glyph: "\u{E706}";
                 title: "Always HDR on the main display only";
-                description: "Always HDR and the shortcut turn HDR on only for your main display. Off: all displays.";
+                tip: "Always HDR and the shortcut turn HDR on only for your main display. Off: all displays.";
                 Toggle {
                     accessible-label: "Always HDR on the main display only";
                     checked: root.main-only;
@@ -3107,8 +3210,9 @@ export component DisplaysPage inherits Rectangle {
                 }
             }
             SettingRow {
+                glyph: "\u{E72C}";
                 title: "Retries when a switch fails";
-                description: "Some displays ignore the first try while the screen changes mode.";
+                tip: "Some displays ignore the first try while the screen changes mode.";
                 NumberBox {
                     accessible-label: "Retries when a switch fails";
                     minimum: 0;
@@ -3222,8 +3326,9 @@ export component SettingsPage inherits Rectangle {
                 }
             }
             SettingRow {
+                glyph: "\u{E7E8}";
                 title: "Start with Windows";
-                description: "Starts quietly in the tray.";
+                tip: "Starts quietly in the tray.";
                 Toggle {
                     accessible-label: "Start with Windows";
                     checked: root.start-with-windows;
@@ -3233,8 +3338,9 @@ export component SettingsPage inherits Rectangle {
                 }
             }
             SettingRow {
+                glyph: "\u{E737}";
                 title: "Closing this window";
-                description: "Keep Huedra running: HDR keeps switching from the tray. Quit Huedra: closing the window closes Huedra and turns HDR back off. Exit in the tray menu always quits.";
+                tip: "Keep Huedra running: HDR keeps switching from the tray. Quit Huedra: closing the window closes Huedra and turns HDR back off. Exit in the tray menu always quits.";
                 Dropdown {
                     accessible-label: "Closing this window";
                     model: ["Keep Huedra running", "Quit Huedra"];
@@ -3245,8 +3351,9 @@ export component SettingsPage inherits Rectangle {
                 }
             }
             SettingRow {
+                glyph: "\u{EA8F}";
                 title: "Notify me when HDR doesn't switch";
-                description: "Only when a switch fails after Huedra's retries. Normal switches never notify. During a full-screen game, Windows may hold it in the notification center.";
+                tip: "Only when a switch fails after Huedra's retries. Normal switches never notify. During a full-screen game, Windows may hold it in the notification center.";
                 Toggle {
                     accessible-label: "Notify me when HDR doesn't switch";
                     checked: root.notify-failures;
@@ -3256,8 +3363,9 @@ export component SettingsPage inherits Rectangle {
                 }
             }
             SettingRow {
+                glyph: "\u{EBA5}";
                 title: "Keep HDR off on battery power";
-                description: "For laptops: while the PC runs on battery, games and video don't turn HDR on, and HDR Huedra turned on goes off. Always HDR still applies.";
+                tip: "For laptops: while the PC runs on battery, games and video don't turn HDR on, and HDR Huedra turned on goes off. Always HDR still applies.";
                 Toggle {
                     accessible-label: "Keep HDR off on battery power";
                     checked: root.battery-sdr;
@@ -3267,8 +3375,10 @@ export component SettingsPage inherits Rectangle {
                 }
             }
             SettingRow {
+                glyph: "\u{E895}";
                 title: "Updates";
-                description: "Checks once a day for a new signed release. Ask before installing: you choose when. Install automatically: installs when no game or video is running. Your settings are kept." + (root.update-note != "" ? " " + root.update-note : "");
+                description: root.update-note;
+                tip: "Checks once a day for a new signed release. Ask before installing: you choose when. Install automatically: installs when no game or video is running. Your settings are kept.";
                 Dropdown {
                     accessible-label: "Updates";
                     model: ["Install automatically", "Ask before installing", "Off"];
@@ -3292,8 +3402,8 @@ export component SettingsPage inherits Rectangle {
                 SubRow {
                     first: true;
                     title: "Include games that support HDR";
-                    description: root.game-info ? "Automatically turns on HDR for games with known HDR support."
-                        : "Requires Game information and icons.";
+                    description: root.game-info ? "" : "Requires Game information and icons.";
+                    tip: "Automatically turns on HDR for games with known HDR support.";
                     Toggle {
                         show-state: true;
                         accessible-label: "Include games that support HDR";
@@ -3323,7 +3433,7 @@ export component SettingsPage inherits Rectangle {
                 SubRow {
                     first: true;
                     title: "Keep HDR on after a game or video ends (seconds)";
-                    description: "Stops the screen flickering off and on when you restart a game or play the next video. Games and video players can set their own time.";
+                    tip: "Stops the screen flickering off and on when you restart a game or play the next video. Games and video players can set their own time.";
                     NumberBox {
                         accessible-label: "Keep HDR on after a game or video ends (seconds)";
                         minimum: 0;
@@ -3336,7 +3446,7 @@ export component SettingsPage inherits Rectangle {
                 }
                 SubRow {
                     title: "Default wait before turning HDR on (seconds)";
-                    description: "For games that don't set their own.";
+                    tip: "For games that don't set their own.";
                     NumberBox {
                         accessible-label: "Default wait before turning HDR on (seconds)";
                         minimum: 0;
@@ -3360,14 +3470,15 @@ export component SettingsPage inherits Rectangle {
                 toggled(on) => {
                     root.set-hotkeys(on);
                 }
-                SubRow {
+                if root.shortcut-note != "" || root.shortcut-error != "": SubRow {
                     first: true;
-                    description: "Type keys such as Win+Alt+H or Ctrl+Shift+F9. Leave a box empty to turn that shortcut off."
-                        + (root.shortcut-note != "" ? " " + root.shortcut-note : "")
-                        + (root.shortcut-error != "" ? " " + root.shortcut-error : "");
+                    description: root.shortcut-note + (root.shortcut-note != "" && root.shortcut-error != "" ? " " : "")
+                        + root.shortcut-error;
                 }
                 SubRow {
+                    first: root.shortcut-note == "" && root.shortcut-error == "";
                     title: "Turn HDR on or off";
+                    tip: "Type keys such as Win+Alt+H or Ctrl+Shift+F9. Leave the box empty to turn this shortcut off.";
                     TextBox {
                         label: "Shortcut to turn HDR on or off";
                         value: root.keys-hdr;
@@ -3378,7 +3489,7 @@ export component SettingsPage inherits Rectangle {
                 }
                 SubRow {
                     title: "Change the mode";
-                    description: "Steps through Automatic, Always HDR and Always SDR.";
+                    tip: "Steps through Automatic, Always HDR and Always SDR. Type keys such as Win+Alt+O. Leave the box empty to turn this shortcut off.";
                     TextBox {
                         label: "Shortcut to change the mode";
                         value: root.keys-mode;
@@ -3389,7 +3500,7 @@ export component SettingsPage inherits Rectangle {
                 }
                 SubRow {
                     title: "Pause or resume";
-                    description: "Pauses switching for an hour, or resumes it.";
+                    tip: "Pauses switching for an hour, or resumes it. Type keys such as Win+Alt+P. Leave the box empty to turn this shortcut off.";
                     TextBox {
                         label: "Shortcut to pause or resume";
                         value: root.keys-pause;
@@ -3408,7 +3519,7 @@ export component SettingsPage inherits Rectangle {
                 SubRow {
                     first: true;
                     title: "Windows Auto HDR for games";
-                    description: "Turns SDR games into HDR. Off unless you turn it on; each game can differ in its details. Only in games that turn HDR on; turned off for games with an HDR mod.";
+                    tip: "Turns SDR games into HDR. Off unless you turn it on; each game can differ in its details. Only in games that turn HDR on; turned off for games with an HDR mod.";
                     Toggle {
                         show-state: true;
                         accessible-label: "Windows Auto HDR for games";
@@ -3420,9 +3531,8 @@ export component SettingsPage inherits Rectangle {
                 }
                 SubRow {
                     title: "NVIDIA RTX HDR for games";
-                    description: root.rtx-available
-                        ? "The NVIDIA driver turns SDR games into HDR. Off unless you turn it on; each game can differ in its details. Only in games that turn HDR on; turned off for games with an HDR mod."
-                        : "Needs an NVIDIA graphics card and driver. Nothing changes on this PC.";
+                    description: root.rtx-available ? "" : "Needs an NVIDIA graphics card and driver. Nothing changes on this PC.";
+                    tip: "The NVIDIA driver turns SDR games into HDR. Off unless you turn it on; each game can differ in its details. Only in games that turn HDR on; turned off for games with an HDR mod.";
                     Toggle {
                         show-state: true;
                         accessible-label: "NVIDIA RTX HDR for games";
@@ -3435,7 +3545,7 @@ export component SettingsPage inherits Rectangle {
                 }
                 SubRow {
                     title: "Look for HDR mods";
-                    description: "Reads the RenoDX and Luma lists on GitHub once a day to show which games have an HDR mod. Nothing about your games is sent. Mods are installed only when you choose to.";
+                    tip: "Reads the RenoDX and Luma lists on GitHub once a day to show which games have an HDR mod. Nothing about your games is sent. Mods are installed only when you choose to.";
                     Toggle {
                         show-state: true;
                         accessible-label: "Look for HDR mods";
@@ -3455,7 +3565,7 @@ export component SettingsPage inherits Rectangle {
                 SubRow {
                     first: true;
                     title: "Add \"Start with HDR\" to the right-click menu";
-                    description: "Right-click a program in File Explorer › Show more options › Start with HDR. HDR stays on until the program closes.";
+                    tip: "Right-click a program in File Explorer › Show more options › Start with HDR. HDR stays on until the program closes.";
                     Toggle {
                         accessible-label: "Add \"Start with HDR\" to the right-click menu";
                         checked: root.context-menu;
@@ -3466,7 +3576,7 @@ export component SettingsPage inherits Rectangle {
                 }
                 SubRow {
                     title: "Write tab and file names to the log";
-                    description: "Turn off to keep them out of the log.";
+                    tip: "Turn off to keep them out of the log.";
                     Toggle {
                         accessible-label: "Write tab and file names to the log";
                         checked: root.log-titles;
@@ -3477,7 +3587,7 @@ export component SettingsPage inherits Rectangle {
                 }
                 SubRow {
                     title: "Game information and icons";
-                    description: "Gets HDR details from PCGamingWiki and icons from Discord's public game list. Only the game's name or Steam ID is sent. Results are saved for 30 days. When off, icons come from the games themselves.";
+                    tip: "Gets HDR details from PCGamingWiki and icons from Discord's public game list. Only the game's name or Steam ID is sent. Results are saved for 30 days. When off, icons come from the games themselves.";
                     Toggle {
                         accessible-label: "Game information and icons";
                         checked: root.game-info;
@@ -3488,8 +3598,8 @@ export component SettingsPage inherits Rectangle {
                 }
                 SubRow {
                     title: "Back up and restore settings";
-                    description: root.backup-note != "" ? root.backup-note
-                        : "Saves your settings, with every game's own settings, to a file. Restore replaces the current settings with a saved file's.";
+                    description: root.backup-note;
+                    tip: "Saves your settings, with every game's own settings, to a file. Restore replaces the current settings with a saved file's.";
                     ActionButton {
                         text: "Back up";
                         clicked => {
@@ -3521,7 +3631,7 @@ export component SettingsPage inherits Rectangle {
                 SubRow {
                     first: true;
                     title: "Support Huedra";
-                    description: "Like Huedra? A GitHub star or a coffee helps keep it going. Supporters are thanked by name and get early builds. Every feature stays free.";
+                    tip: "Like Huedra? A GitHub star or a coffee helps keep it going. Supporters are thanked by name and get early builds. Every feature stays free.";
                     if root.has-project-page: ActionButton {
                         text: "Star on GitHub";
                         clicked => {
@@ -3541,7 +3651,7 @@ export component SettingsPage inherits Rectangle {
                 }
                 SubRow {
                     title: "Disclaimer";
-                    description: "What Huedra changes, and the terms you accepted.";
+                    tip: "What Huedra changes, and the terms you accepted.";
                     ActionButton {
                         text: "Show";
                         clicked => {

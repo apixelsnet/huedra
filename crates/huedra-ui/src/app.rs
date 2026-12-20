@@ -1582,6 +1582,18 @@ fn show_games(ui: &SettingsWindow, state: &State) {
             count: cue_count(&|c| passes(key, c)),
         })
         .collect();
+    // The same views for the menu that replaces the tabs on narrow pages.
+    let view_options: Vec<SharedString> = tabs
+        .iter()
+        .map(|t| format!("{} ({})", t.label, t.count).into())
+        .collect();
+    if !ui
+        .get_view_options()
+        .iter()
+        .eq(view_options.iter().cloned())
+    {
+        ui.set_view_options(ModelRc::new(VecModel::from(view_options)));
+    }
     // Replaced only when the counts change, so a tab keeps the keyboard focus.
     if !ui.get_view_tabs().iter().eq(tabs.iter().cloned()) {
         ui.set_view_tabs(ModelRc::new(VecModel::from(tabs)));
