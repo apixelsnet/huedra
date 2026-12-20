@@ -2,7 +2,7 @@
 
 Changes that matter to people using Huedra (not the project's own build and workflow changes). Versions follow `MAJOR.MINOR.PATCH`; the updater installs only versions newer than the running one.
 
-## Unreleased
+## 1.4.0 — 2026-12-20
 
 ### Added
 - **Peak brightness in the game**: a game's details on the **Games** page, under **Display**, give the number to enter in the game's own peak brightness setting: the most your display shows, as Windows reports it in HDR (the number games read).
