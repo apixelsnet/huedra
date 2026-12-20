@@ -97,7 +97,7 @@ Huedra lives in the tray (the notification area, next to the clock). If you do n
 | **Always HDR** | HDR stays on for the main display (the one Windows uses as the primary display), or for every display Huedra controls when **Displays › Always HDR on the main display only** is off. |
 | **Always SDR** | HDR stays off. |
 
-Change the mode from the tray menu, the **Status** page, or with **Win+Alt+O**.
+Change the mode from the tray menu, the **Status** page, or with **Win+Alt+O**. On the Status page, rest the pointer on a mode to see what it does.
 
 In Automatic and Always HDR, Huedra only turns off HDR that it turned on itself: if you switched HDR on in Windows yourself, Huedra leaves it on. Choosing **Always SDR**, or starting Huedra in it, turns HDR off on every display Huedra controls, whoever turned it on. If you then switch HDR on in Windows while Always SDR stays selected, Huedra leaves it on.
 
@@ -128,7 +128,7 @@ By default every game turns HDR on while it runs. With a large library, or a wid
 
 ### The Games list
 
-Tabs above the list choose what it shows, with the number of games in each:
+Tabs above the list choose what it shows, with the number of games in each; rest the pointer on a tab to see what it shows. When the window is too narrow for all of them, a **Show** menu beside the store menu takes their place, with the same views and counts:
 
 | View | Shows |
 | --- | --- |
@@ -141,7 +141,7 @@ Tabs above the list choose what it shows, with the number of games in each:
 
 The store menu beside the tabs (**All stores**, then each store that has games) narrows any view to one store. The list's **HDR behavior** column shows what each game does: **Enabled** (Turn HDR on), **Not managed** (Leave HDR alone) or **Game managed** (Let the game switch HDR), in gray when it follows the default and in bold when it is the game's own setting.
 
-The **HDR support** column, and a chip on the art in the cover grid, use these icons; the info button beside the column's name, or at the end of the tabs in the cover grid, shows the same legend:
+The **HDR support** column, and a chip on the art in the cover grid, use these icons; the info button beside the column's name, or at the end of the row of views in the cover grid, shows the same legend:
 
 | Icon | Meaning |
 | --- | --- |
@@ -153,7 +153,7 @@ The **HDR support** column, and a chip on the art in the cover grid, use these i
 
 ### Settings for one game
 
-Select a game to open its details beside the list (on a narrow window they replace the list; **Back to games** returns). They are grouped under **HDR**, **HDR mod**, **Display**, **Turn HDR on before the game starts** and **About**:
+Select a game to open its details beside the list (on a narrow window they replace the list; **Back to games** returns). As on the Settings page, rest the pointer on a row to see what it does. They are grouped under **HDR**, **HDR mod**, **Display**, **Turn HDR on before the game starts** and **About**:
 
 | Setting | Meaning |
 | --- | --- |
@@ -273,7 +273,7 @@ With NVIDIA RTX Video HDR turned on in the NVIDIA app, ordinary SDR video in a b
 
 ## 9. Settings
 
-The **Settings** page sits at the foot of the navigation pane. It was called **General** before; `huedra settings general` still opens it. The settings people change most are rows of their own; the rest fold into sections whose second line sums up their values. Click a section, or press Space or Enter on it, to open it.
+The **Settings** page sits at the foot of the navigation pane. It was called **General** before; `huedra settings general` still opens it. The settings people change most are rows of their own; the rest fold into sections whose second line sums up their values. Click a section, or press Space or Enter on it, to open it. Rest the pointer on a setting to see what it does; the line under a setting's name is kept for what you need to see at once, such as when updates were last checked or why a switch is unavailable. The same goes for the **Displays** and **Video players** pages.
 
 | Setting | Meaning |
 | --- | --- |

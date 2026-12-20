@@ -158,7 +158,7 @@ Most games need no setup: they are found automatically, and every game turns HDR
 
 ### Choose which games use HDR
 
-To keep Windows in SDR for most games, for example with hundreds of games or a wide-gamut display, turn on **Settings › Choose the games that use HDR**. Then only the games you set to **Turn HDR on** switch HDR. To also include every game known to support HDR, turn on **Include games that support HDR** under it (it needs **Settings › Advanced › Game information and icons**). On the **Games** page, the **HDR enabled** tab lists the games that will switch.
+To keep Windows in SDR for most games, for example with hundreds of games or a wide-gamut display, turn on **Settings › Choose the games that use HDR**. Then only the games you set to **Turn HDR on** switch HDR. To also include every game known to support HDR, turn on **Include games that support HDR** under it (it needs **Settings › Advanced › Game information and icons**). On the **Games** page, the **HDR enabled** view lists the games that will switch.
 
 ### Check that your games are listed
 
@@ -207,7 +207,7 @@ HDR stays on until the game, and every program it started, has closed.
 
 For games with no HDR or poor HDR, Huedra can install a RenoDX or Luma HDR mod:
 
-1. On the **Games** page, choose the **HDR mods** tab to see which of your games have one.
+1. On the **Games** page, choose the **HDR mods** view (a tab, or in the **Show** menu on a narrow window) to see which of your games have one.
 2. Close the game, select it, and choose **Install** in its **HDR mod** section. Read the notice about the risks the first time, and check the list of changes before confirming.
 3. Start the game. To undo it, close the game and choose **Remove**.
 4. When the section later shows **Update available**, close the game and choose **Update** to get the mod's newest version.

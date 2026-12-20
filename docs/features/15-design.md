@@ -75,9 +75,9 @@ Sentence case everywhere. No other sizes.
 ## Components
 | Component | Use for | Rules |
 |---|---|---|
-| Setting row | One setting | Icon, title, description (caption) on the left; the control on the right. 68 px minimum, 60 px in the details pane; taller when the text wraps (the minimum is never a fixed height). Grouped under a section header, four or five per group. |
+| Setting row | One setting | Icon (a 16 px Segoe Fluent Icons glyph) and title on the left; the control on the right. What the setting does is in a tooltip on the row, not under the title. A caption under the title only for what must be seen at once: a value, a state, a result, or why the control is off. 68 px minimum, 60 px in the details pane; taller when the text wraps (the minimum is never a fixed height). Grouped under a section header, four or five per group. |
 | Expandable setting row | A setting with details or a list | Same header; a chevron opens a body of sub-rows separated by dividers, indented to the title. |
-| Toggle switch | On or off | 40 x 20 px; "On" or "Off" text to its left in a setting row. Disabled, not hidden, when something else holds it, and the description says why. |
+| Toggle switch | On or off | 40 x 20 px; "On" or "Off" text to its left in a setting row. Disabled, not hidden, when something else holds it, and the caption under its title says why. |
 | Drop-down | One choice of several | On the right of its row, 150–200 px wide. |
 | Button | Actions | Standard by default; accent for the one main action. Destructive actions are standard buttons that open a confirmation dialog. |
 | Hyperlink button | Opening a web page | Accent text with the open-in-new-window icon. |
@@ -86,13 +86,14 @@ Sentence case everywhere. No other sizes.
 | Dialog | A decision or confirmation | One at a time. Title (subtitle style), what will happen in plain words, the main action (accent) first and Cancel last, equal widths, in a footer band. Keeps the keyboard: focus starts inside, Tab and Shift+Tab go round its controls only, Escape is Cancel. |
 | Progress | Work that takes seconds | Progress bar in the dialog with the current step in words and "Step n of m"; Cancel undoes what was done. |
 | Table | Lists of games, apps, displays | Card with a caption header row, 56 px rows, hover fill, selected fill with the accent mark. Cells hold plain text, one line each; a value that is the item's own choice is semibold, one that follows a default is secondary text. No pills in cells. |
-| HDR support icon | HDR support of a game; HDR or SDR on a display or in History | 16 px icon beside its name: pink sun (HDR), pink sun with fewer rays (limited HDR), pink sun with a plus (HDR mod), gray circle (no HDR, SDR), gray question mark (not recorded). The name is always shown, so color is never the only cue. An info button beside the column header (or at the end of the tabs in the cover grid) opens the legend as a flyout. |
+| HDR support icon | HDR support of a game; HDR or SDR on a display or in History | 16 px icon beside its name: pink sun (HDR), pink sun with fewer rays (limited HDR), pink sun with a plus (HDR mod), gray circle (no HDR, SDR), gray question mark (not recorded). The name is always shown, so color is never the only cue. An info button beside the column header (or at the end of the row of views in the cover grid) opens the legend as a flyout. |
 | Cover grid | Games by cover | 2 : 3 covers; the HDR support as a dark see-through chip with the white icon top left (nothing for games without HDR), one status tag bottom left. |
 | Tag | A short status on an item | 20 px, 4 px corners, no dot; neutral, HDR (pink), success (green) or failed (pink outline). |
-| View tabs | Choosing what a list shows | Text tabs: the selected one in primary text, semibold, with a 16 x 3 px accent line under it; the rest in secondary text; counts in small gray text, never in a bubble. Left and Right move between them; on narrow pages they scroll sideways. Stores or other second filters go in a drop-down beside them. |
+| View tabs | Choosing what a list shows | Text tabs: the selected one in primary text, semibold, with a 16 x 3 px accent line under it; the rest in secondary text; counts in small gray text, never in a bubble. Left and Right move between them; each says what it shows in a tooltip. When they don't all fit, a **Show** drop-down with the same views and counts takes their place, so none is out of reach. Stores or other second filters go in a drop-down beside them. |
+| Tooltip | What a setting, a tab or a mode does | As WinUI's ToolTip: the surface fill, a 1 px divider stroke, 4 px corners, caption text wrapped at 320 px, 9 px padding at the sides and at least 32 px tall. Shown beside the pointer half a second after it rests on its row, tab or segment; it takes no clicks. Never the only place for a value, a state or why a control is off. Screen readers get it as the row's description. |
 
 ## Writing
-US English, plain and short. Buttons say what they do ("Install", "Remove", "Check for updates"). Descriptions say what the setting does, not how it works. Messages say what happened and what to do next, without apologizing. Anything that writes outside Huedra, such as game files or graphics driver settings, lists exactly what will change before it happens.
+US English, plain and short. Buttons say what they do ("Install", "Remove", "Check for updates"). Tooltips say what the setting does, not how it works. Messages say what happened and what to do next, without apologizing. Anything that writes outside Huedra, such as game files or graphics driver settings, lists exactly what will change before it happens.
 
 ## Scope (moving today's app to this design)
 - `theme.slint`: neutral layers instead of the violet-tinted ones, the fixed Windows blue accent instead of ultramarine, the caution color for warnings (ending the "no yellow" rule), pink for HDR labels only.
