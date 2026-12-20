@@ -21,7 +21,7 @@
 > Huedra changes a Windows display setting; please read the [disclaimer](#disclaimer) before using it.
 
 <p align="center">
-  <img src="docs/assets/huedra-tour.gif" width="820" alt="The Huedra window, shown with sample data: HDR turning on for a game on the Status page, the Games list and cover grid, a game's HDR mod ready to install and another one installed, video players, displays, the Auto HDR, RTX HDR and HDR mods settings, and the quick panel from the tray icon">
+  <img src="docs/assets/huedra-tour.gif" width="820" alt="The Huedra window, shown with sample data: HDR turning on for a game on the Status page, the Games list with its HDR support icons and the Show menu of views, the cover grid, a game's details with its default HDR choice and an HDR mod ready to install, video players, displays, and the Settings page with an icon for each setting and Choose the games that use HDR opened">
 </p>
 
 ## Why Huedra
@@ -38,6 +38,7 @@ Windows HDR makes HDR games and video look as intended, but it makes the desktop
 | **HDR mods** *(new)* | Shows which of your games have a RenoDX or Luma HDR mod and installs it into the game's folder, usually without starting the game first. Mods without a direct download link to their page instead. Every file is recorded, and **Remove** puts the game back exactly as it was. Newer versions are found once a day and installed with **Update**. Mods you installed yourself are recognized too. |
 | **Auto HDR and RTX HDR** *(new)* | Windows Auto HDR and NVIDIA RTX HDR are off unless you turn them on, for every game in Settings or one game at a time in its details. Both stay off for games with an HDR mod, so they don't work against it. RTX HDR needs an NVIDIA graphics card; everything else works with any graphics card. |
 | **Games, found automatically** | Reads the libraries of Steam, Epic Games, GOG, Xbox, Ubisoft Connect, EA app, Rockstar Games, Battle.net, Riot Games, HoYoPlay, Amazon Games, itch.io and Heroic Games Launcher, plus the games the Xbox Game Bar recognized and emulators such as RetroArch, Dolphin, PCSX2 and RPCS3. HDR turns on while a game runs, with an optional delay per game and a time to keep HDR on after it closes. |
+| **Choose the games that use HDR** *(new)* | Every game turns HDR on by default. With hundreds of games, or a wide-gamut display you'd rather keep in SDR, one switch makes HDR opt-in: only the games you pick, and optionally every game known to support HDR, turn it on. |
 | **HDR video** | VLC, mpv, MPC-HC, MPC-BE and PotPlayer, by the title of the file playing. YouTube and streaming sites through the Huedra browser extension. RTX Video HDR aware. |
 | **The right display** | Only the display showing the game or video switches, and HDR follows the window to another display. Always HDR mode and the shortcut switch only the main display, unless you choose every display. Each game's details give the peak brightness to set in the game, and a display without an HDR color profile links to the Windows HDR Calibration app. |
 | **Quick panel** | A click on the tray icon shows whether HDR is on and why, the mode, and a switch per display, with Pause and Never use HDR for the game running, without opening the window. |
@@ -46,15 +47,21 @@ Windows HDR makes HDR games and video look as intended, but it makes the desktop
 | **Safe by design** | Runs without administrator rights. Never reads or writes another program's memory. Updates install only with a valid signature, and keep your settings. |
 | **Private** | No accounts and no telemetry. See [PRIVACY.md](PRIVACY.md). |
 
+<p align="center">
+  <img src="docs/assets/screenshot-settings.png" width="820" alt="The Settings page with sample data: each setting is one line with an icon, and resting the pointer on Updates shows a tooltip explaining how updates are checked and installed">
+</p>
+
+Each setting is one line with an icon; rest the pointer on it to see what it does.
+
 ## HDR mods
 
 Some games have no HDR, or HDR that looks wrong. Community projects fix many of them: [RenoDX](https://github.com/clshortfuse/renodx) mods run on [ReShade](https://reshade.me), and [Luma](https://github.com/Filoppi/Luma-Framework) brings its own. Huedra puts them a click away:
 
 <p align="center">
-  <img src="docs/assets/screenshot-games.png" width="820" alt="The Games page with sample data: a game's details with its HDR settings, Windows Auto HDR and NVIDIA RTX HDR switches, and the RenoDX mod for it with an Install button">
+  <img src="docs/assets/screenshot-games.png" width="820" alt="The Games page with sample data: view tabs and a store menu above the list, each game's HDR support as an icon with its name, and a game's details with an icon on each row, its HDR setting following the default, Windows Auto HDR and NVIDIA RTX HDR switches, and the RenoDX mod for it with an Install button">
 </p>
 
-- **Find.** Huedra reads the RenoDX and Luma mod lists once a day and marks the games that have a mod: the cover grid shows **Mod available**, and the **HDR mods** filter lists them all.
+- **Find.** Huedra reads the RenoDX and Luma mod lists once a day and marks the games that have a mod: the cover grid shows **Mod available**, and the **HDR mods** view on the **Games** page lists them all.
 - **Install.** For mods with a direct download, **Install** shows what will change, then downloads the mod from the link in its project's list (and ReShade from reshade.me, for RenoDX) and puts it next to the game's program. Huedra usually finds the program in the game's folder, so the game doesn't have to run first, and it shows where the mod goes before anything is copied. Mods offered only on a page such as Nexus Mods get a link to that page.
 - **Update.** Once a day Huedra checks whether a mod it installed has a newer version, asking the download's server without downloading the mod. **Update** then swaps the old version for the new one in a single step.
 - **Remove.** Huedra records every file it adds or replaces and keeps a backup of anything it replaces. **Remove** deletes only the files it added and restores the backups, and uninstalling Huedra removes its mods too.
@@ -83,6 +90,9 @@ Huedra does not yet have a Windows code-signing certificate. Choose **More info*
 
 **A game looks washed out or too dark in HDR. What can I do?**
 Set the game's own peak brightness to the number in its details on the **Games** page (**Peak brightness in the game**). If the **Displays** page suggests the Windows HDR Calibration app, calibrate the display first. Games with poor HDR of their own may have an HDR mod.
+
+**Can I keep Windows in SDR except for the games I choose?**
+Yes: turn on **Settings › Choose the games that use HDR**. Then only games set to **Turn HDR on** in their details switch HDR; **Include games that support HDR** adds every game known to support it. The **HDR enabled** view on the **Games** page lists the games that will switch.
 
 **Can I move my settings to another PC?**
 Yes: **Settings › Advanced › Back up and restore settings**. **Back up** saves them to a file; **Restore** on the other PC loads it.

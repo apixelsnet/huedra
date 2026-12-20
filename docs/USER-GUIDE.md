@@ -97,7 +97,7 @@ Huedra lives in the tray (the notification area, next to the clock). If you do n
 | **Always HDR** | HDR stays on for the main display (the one Windows uses as the primary display), or for every display Huedra controls when **Displays › Always HDR on the main display only** is off. |
 | **Always SDR** | HDR stays off. |
 
-Change the mode from the tray menu, the **Status** page, or with **Win+Alt+O**.
+Change the mode from the tray menu, the **Status** page, or with **Win+Alt+O**. On the Status page, rest the pointer on a mode to see what it does.
 
 In Automatic and Always HDR, Huedra only turns off HDR that it turned on itself: if you switched HDR on in Windows yourself, Huedra leaves it on. Choosing **Always SDR**, or starting Huedra in it, turns HDR off on every display Huedra controls, whoever turned it on. If you then switch HDR on in Windows while Always SDR stays selected, Huedra leaves it on.
 
@@ -115,13 +115,50 @@ For League of Legends, only the game itself counts, not the League client that s
 
 A game that is not listed, for example one installed without a store, can be added with **Add game**: choose its program file.
 
+### Choose which games use HDR
+
+By default every game turns HDR on while it runs. With a large library, or a wide-gamut display you prefer to keep in SDR, turn on **Settings › Choose the games that use HDR** instead: then only the games you set to **Turn HDR on** switch, and every other game leaves HDR alone.
+
+- **Include games that support HDR**, under it, also turns HDR on for games known to support HDR: games PCGamingWiki lists with HDR or limited HDR, and games with an HDR mod (installed by Huedra or found in the game's folder). It uses only the game information Huedra has already saved and sends nothing. It needs **Settings › Advanced › Game information and icons**; a game not looked up yet, an emulator or a game added by hand leaves HDR alone until you set it to **Turn HDR on**. Off by default.
+- A game's own setting always wins, and stays when you change the toggle. **Default (…)** in a game's **When this game runs** goes back to following it; the brackets name what the default does for that game.
+- With the toggle on, the **Suggestions** view offers **Turn HDR on** for every game PCGamingWiki lists with HDR, so **Apply all** opts them in at once, and the **HDR enabled** view lists exactly the games that will switch.
+- Under **Own setting**, **Use the default for all** makes every listed game with its own HDR setting follow the default again, after a confirmation. Their other settings stay.
+- Huedra only turns off HDR it turned on, so there is no "Turn HDR off" choice: in Automatic mode the display is already in SDR, and the games left alone keep it there.
+- Turning on **Windows Auto HDR** or **NVIDIA RTX HDR** for a game, or installing an HDR mod, also sets that game to **Turn HDR on** when it would not turn HDR on, since they show HDR only while Windows is in HDR. The game's details say so.
+
+### The Games list
+
+Tabs above the list choose what it shows, with the number of games in each; rest the pointer on a tab to see what it shows. When the window is too narrow for all of them, a **Show** menu beside the store menu takes their place, with the same views and counts:
+
+| View | Shows |
+| --- | --- |
+| **All** | Every game. |
+| **Supports HDR** | Games PCGamingWiki lists with HDR or limited HDR, and games with an HDR mod. With game information on. |
+| **HDR enabled** | The games that turn HDR on when they start, by their own setting or the default. |
+| **Own setting** | Games with an HDR setting of their own. |
+| **Suggestions** | Games whose PCGamingWiki suggestion differs from what they do now, with **Apply all**. With game information on. |
+| **HDR mods** | Games with an HDR mod, installed or available. While mods are looked up. |
+
+The store menu beside the tabs (**All stores**, then each store that has games) narrows any view to one store. The list's **HDR behavior** column shows what each game does: **Enabled** (Turn HDR on), **Not managed** (Leave HDR alone) or **Game managed** (Let the game switch HDR), in gray when it follows the default and in bold when it is the game's own setting.
+
+The **HDR support** column, and a chip on the art in the cover grid, use these icons; the info button beside the column's name, or at the end of the row of views in the cover grid, shows the same legend:
+
+| Icon | Meaning |
+| --- | --- |
+| Pink sun, **HDR** | The game supports HDR. |
+| Pink sun with fewer rays, **Limited HDR** | HDR with limits, for example only in some modes. |
+| Pink sun with a plus, **HDR mod** | HDR through a mod, installed or listed by PCGamingWiki. |
+| Gray circle, **No HDR** | The game has no HDR. |
+| Gray question mark, **Not recorded** | No information about this game yet (**Looking up** while it is being looked up). |
+
 ### Settings for one game
 
-Select a game to open its details beside the list (on a narrow window they replace the list; **Back to games** returns). They are grouped under **HDR**, **HDR mod**, **Display**, **Turn HDR on before the game starts** and **About**:
+Select a game to open its details beside the list (on a narrow window they replace the list; **Back to games** returns). As on the Settings page, rest the pointer on a row to see what it does. They are grouped under **HDR**, **HDR mod**, **Display**, **Turn HDR on before the game starts** and **About**:
 
 | Setting | Meaning |
 | --- | --- |
-| **When this game runs › Turn HDR on** | HDR turns on while the game runs. The default. |
+| **When this game runs › Default (…)** | Follows **Settings › Choose the games that use HDR**; the brackets name what that gives this game. The choice for games without a setting of their own. |
+| **When this game runs › Turn HDR on** | HDR turns on while the game runs. |
 | **When this game runs › Leave HDR alone** | Huedra never switches HDR for this game. |
 | **When this game runs › Let the game switch HDR** | For games with their own HDR switch: Huedra does not interfere. |
 | **Wait before turning HDR on** | Waits this many seconds after the game starts. Useful for games that show a launcher first. |
@@ -133,11 +170,13 @@ Select a game to open its details beside the list (on a narrow window they repla
 | **Color profile in SDR / in HDR** | An ICC color profile for the game's display while it runs, one for SDR and one for HDR; the earlier profiles come back when it closes. The HDR list offers only profiles Windows applies in HDR, such as those the Windows HDR Calibration app makes. |
 | **Resolution and refresh rate** | While the game runs, the display it's on uses this mode, set after HDR has turned on; Windows' own mode comes back when it closes. When HDR leaves too little bandwidth for the rate, the fastest one offered then is used. The list shows the main display's modes of the same shape as now, at 50 Hz or more. A game that sets its own refresh rate in full screen keeps its own. |
 
-When **Game information and icons** is on, the details also show what PCGamingWiki reports about the game's HDR support and ray tracing, and may suggest a setting (**Use it** applies it). Suggestions are never applied without your choice. A game with an HDR mod gets no suggestion, since PCGamingWiki describes the game without the mod.
+When **Game information and icons** is on, the details also show what PCGamingWiki reports about the game's HDR support and ray tracing, and may suggest a setting where it differs from what the game does now (**Use it** applies it). Suggestions are never applied without your choice. A game with an HDR mod gets no suggestion, since PCGamingWiki describes the game without the mod. A game using Windows Auto HDR or NVIDIA RTX HDR is never suggested **Leave HDR alone**, since both need HDR on.
 
 ### Start a game with HDR already on
 
 Some games behave badly when HDR changes while they start, and some check HDR only while they start, so their HDR settings stay grayed out when HDR came on later. For these, HDR can be turned on first:
+
+Both switches below apply only to games that turn HDR on; for a game that doesn't, they are grayed out with "Only for games that turn HDR on."
 
 - **Steam, recommended:** **When I press Play in Steam** (under **Turn HDR on before the game starts**) is on by default for Steam games; switch it off in the game's details if you prefer HDR to wait for the game's window. HDR turns on as soon as Steam reports the game running, about a second after you choose **Play** and before the game's window shows, on the main display until that window appears. Huedra only reads which game Steam reports as running, so this suits games with anti-cheat too.
 - **Xbox app:** **When I press Play in the Xbox app** (under **Turn HDR on before the game starts**) works the same way for Xbox app games and is on by default; switch it off in the game's details if you prefer HDR to wait for the game's window. HDR turns on as soon as the Xbox app's Gaming Services starts the game, a few seconds before the game's own program, on the main display until the game's window appears. Huedra only reads which game Gaming Services reports as starting, so this suits games with anti-cheat too. Huedra must have found the game (it is listed under **Xbox** on the **Games** page).
@@ -155,7 +194,7 @@ HDR stays on until the game and the programs it started have closed.
 
 Some games have no HDR, or HDR that looks wrong. [RenoDX](https://github.com/clshortfuse/renodx) and [Luma](https://github.com/Filoppi/Luma-Framework) are community projects that fix many of them: RenoDX mods are add-ons for [ReShade](https://reshade.me), and Luma mods bring their own ReShade. They are made by their own authors, not by Huedra or the game's makers.
 
-**Finding them.** While **Settings › Auto HDR, RTX HDR and HDR mods › Look for HDR mods** is on (the default), Huedra reads both projects' lists once a day and matches them to your games by name. The cover grid marks those games **Mod available**, or **HDR mod** once one is installed; the list adds **HDR mod installed** under a game's name, and the **HDR mods** filter shows them all. The game's **HDR mod** section names the mod, its author and whether its list marks it working or in progress.
+**Finding them.** While **Settings › Auto HDR, RTX HDR and HDR mods › Look for HDR mods** is on (the default), Huedra reads both projects' lists once a day and matches them to your games by name. The cover grid marks those games **Mod available**, or **HDR mod** once one is installed; the list adds **HDR mod installed** under a game's name, and the **HDR mods** view shows them all. The game's **HDR mod** section names the mod, its author and whether its list marks it working or in progress.
 
 **Installing.**
 
@@ -234,7 +273,7 @@ With NVIDIA RTX Video HDR turned on in the NVIDIA app, ordinary SDR video in a b
 
 ## 9. Settings
 
-The **Settings** page sits at the foot of the navigation pane. It was called **General** before; `huedra settings general` still opens it. The settings people change most are rows of their own; the rest fold into sections whose second line sums up their values. Click a section, or press Space or Enter on it, to open it.
+The **Settings** page sits at the foot of the navigation pane. It was called **General** before; `huedra settings general` still opens it. The settings people change most are rows of their own; the rest fold into sections whose second line sums up their values. Click a section, or press Space or Enter on it, to open it. Rest the pointer on a setting to see what it does; the line under a setting's name is kept for what you need to see at once, such as when updates were last checked or why a switch is unavailable. The same goes for the **Displays** and **Video players** pages.
 
 | Setting | Meaning |
 | --- | --- |
@@ -243,10 +282,12 @@ The **Settings** page sits at the foot of the navigation pane. It was called **G
 | **Notify me when HDR doesn't switch** | A Windows notification when a display didn't switch after Huedra's retries; normal switches never notify. On by default. |
 | **Keep HDR off on battery power** | For laptops: while the PC runs on battery, games and video don't turn HDR on, and HDR Huedra turned on goes off at once. Always HDR still applies. Off by default. |
 | **Updates** | Ask before installing (the default), Install automatically, or Off (see [Updates](#10-updates)). |
+| **Choose the games that use HDR** | Off (the default): every game without a setting of its own turns HDR on. On: only the games you set to **Turn HDR on** do (see [Choose which games use HDR](#choose-which-games-use-hdr)). **Select games on the Games page** opens the Games page. |
+| **Choose the games that use HDR › Include games that support HDR** | With the toggle on, also turns on HDR for games with known HDR support: listed with HDR or limited HDR on PCGamingWiki, or with an HDR mod. Needs **Game information and icons**. Off by default. |
 | **Timing › Keep HDR on after a game or video ends** | Seconds HDR stays on after a game closes or a video ends, so restarting the game or playing the next video does not switch the display off and on again. Games and the Video players page can set their own time. |
 | **Timing › Default wait before turning HDR on** | Seconds to wait after a game starts, unless set per game. |
 | **Keyboard shortcuts** | The switch in its header turns the shortcuts in [Keyboard shortcuts](#11-keyboard-shortcuts) on or off. |
-| **Auto HDR, RTX HDR and HDR mods › Windows Auto HDR for games** | The default for every game: off unless you turn it on. A game can differ in its details. Always off for games with an HDR mod. |
+| **Auto HDR, RTX HDR and HDR mods › Windows Auto HDR for games** | The default for every game: off unless you turn it on. A game can differ in its details. Works only in games that turn HDR on. Always off for games with an HDR mod. |
 | **Auto HDR, RTX HDR and HDR mods › NVIDIA RTX HDR for games** | The same for NVIDIA RTX HDR. Needs an NVIDIA graphics card. |
 | **Auto HDR, RTX HDR and HDR mods › Look for HDR mods** | Reads the RenoDX and Luma lists on GitHub once a day to show which games have an HDR mod (see [HDR mods](#hdr-mods)). Nothing about your games is sent. On by default. |
 | **Advanced › Add "Start with HDR" to the right-click menu** | Adds Start with HDR to File Explorer's menu (see [Games](#start-a-game-with-hdr-already-on)). |
@@ -284,7 +325,8 @@ huedra                       Start Huedra and open its window (or bring it to th
 huedra --background          Start Huedra in the tray only, as at sign-in.
 huedra settings [page]       Open the window on a page: status, games, video, displays or settings.
 huedra status                Show what the running Huedra is doing.
-huedra games                 List the games found in every store.
+huedra games                 List the games found in every store, with what each does
+                             with HDR ("(default)" when it follows the default).
 huedra mode automatic|hdr|sdr
 huedra pause [minutes]       Pause automatic switching (default 60).
 huedra resume                Resume automatic switching.
@@ -316,7 +358,7 @@ That is Windows changing the display mode. It takes one to two seconds and happe
 Check that the game was closed while installing, and that the details name the program you start. Some games start a different program than the one in their folder; start the game once with Huedra running so it learns the right one, then **Remove** and **Install** again. The mod's page explains its own settings and known problems.
 
 **A game does not turn HDR on.**
-Check that it is listed on the **Games** page and set to **Turn HDR on**. If it is missing, choose **Find new games**, or **Add game** and select its program. Some games start through a launcher; a **Wait before turning HDR on** of a few seconds helps.
+Check that it is listed on the **Games** page and that its **HDR behavior** is **Enabled** (the **HDR enabled** view lists them). With **Settings › Choose the games that use HDR** on, only the games you set to **Turn HDR on** switch, plus games known to support HDR when **Include games that support HDR** is on. If it is missing, choose **Find new games**, or **Add game** and select its program. Some games start through a launcher; a **Wait before turning HDR on** of a few seconds helps.
 
 **A game looks washed out, too dark or clipped in HDR.**
 Set the game's own peak brightness to the number in its details under **Display › Peak brightness in the game**. If the **Displays** page shows **Get the Windows HDR Calibration app** under the display, calibrate it first: until then Windows may report a peak the display can't reach. A game with poor HDR of its own may have an HDR mod (see [HDR mods](#hdr-mods)).

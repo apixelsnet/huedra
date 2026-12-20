@@ -59,3 +59,13 @@ Verified: unit tests (default, reading and writing `quit`).
 - New files in the local folder: `graphics.toml` (each program's Auto HDR and RTX HDR value before Huedra changed it; deleted by `huedra uninstall`) and `mods\` (the lists, one record per installed mod and its backups; see 16).
 
 Verified: unit test `auto_hdr_and_rtx_hdr_are_off_unless_chosen` (defaults, per-game choices, a mod forces both off, `rtx_hdr` written and read back).
+
+## Result (2026-12-19) — the games setting (#57)
+Code: `crates/huedra-core/src/config.rs` (`GamesHdr`, `ResolvedHdr`, `games_hdr`, `game_hdr`, `default_hdr`, `own_hdr`, `set_game_hdr`, `ensure_hdr_on`, `reset_game_hdr`, `trigger_for`, `early_start_trigger`; tests `own_choice_wins_over_the_default`, `each_games_setting_against_each_support`, `early_start_follows_the_games_setting`, `files_from_before_the_games_setting_follow_it`, `reset_and_ensure`, `a_thousand_games`).
+- `[general] games_hdr`: `"all"` (default), `"chosen"` or `"chosen-and-supported"`; always written. `"chosen-and-supported"` counts as `"chosen"` while `game_info` is off.
+- `[[game]] hdr` is optional: missing means the game follows `games_hdr`. Setting **Default** removes it; an entry left with nothing else stays as a bare `id`.
+- Migration, schema still 1: a file without `games_hdr` (every file before this change) loads with each `hdr = "enable-while-running"` dropped, since that was only the default; `do-not-change` and `game-controls` stay. The next save writes `games_hdr = "all"`, so nothing behaves differently. Older versions ignore the new key and read a missing `hdr` as their default, Turn HDR on.
+- A game resolves in this order: its own `hdr`; else `all` → Turn HDR on; `chosen` → Leave HDR alone; `chosen-and-supported` → Turn HDR on with an HDR mod (`has_mod`) or PCGamingWiki `supported`/`limited`, else Leave HDR alone. `hackable` and `unknown` leave HDR alone.
+
+Verified on this PC with a portable copy and a copy of the owner's settings (15 games saved as Turn HDR on, no `games_hdr`): `huedra games` listed all 30 games as "Turn HDR on (default)"; the tray's first save wrote `games_hdr = "all"`, removed the 15 `hdr` lines and kept all 16 entries. The owner's own file was not touched (same SHA-256 before and after).
+Not verified: an older release reading a file this version saved (covered by the format: unknown keys are ignored).

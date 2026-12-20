@@ -2,7 +2,7 @@
 
 Changes that matter to people using Huedra (not the project's own build and workflow changes). Versions follow `MAJOR.MINOR.PATCH`; the updater installs only versions newer than the running one.
 
-## Unreleased
+## 1.4.0 — 2026-12-20
 
 ### Added
 - **Peak brightness in the game**: a game's details on the **Games** page, under **Display**, give the number to enter in the game's own peak brightness setting: the most your display shows, as Windows reports it in HDR (the number games read).
@@ -10,12 +10,19 @@ Changes that matter to people using Huedra (not the project's own build and work
 - **HDR mod updates**: once a day Huedra checks whether a mod it installed has a newer version. The game's **HDR mod** section then shows **Update available** and **Update**, which swaps the old version for the new one and keeps the mod's settings.
 - **Back up and restore settings** under **Settings › Advanced**: save every setting, with each game's own, to a file, and load it again, for example on a new PC.
 - **When I press Play in the Xbox app**: like the Steam switch, HDR turns on as soon as the Xbox app starts a game, a few seconds before the game's own program, for games that check HDR only while they start (reported for Forza Horizon 5). On by default for every Xbox app game set to **Turn HDR on**; switch it off in the game's details under **Turn HDR on before the game starts**.
+- **Choose the games that use HDR** in **Settings**, for large libraries and for keeping a wide-gamut display in SDR ([#57](https://github.com/apixelsnet/huedra/issues/57)). Off by default, so every game still turns HDR on. Turned on, only the games you set to **Turn HDR on** switch HDR, from the next time each game starts; **Include games that support HDR** under it adds every game PCGamingWiki lists with HDR, and games with an HDR mod, from the game information Huedra has already saved. A game's own setting always wins; **Default (…)** in its details goes back to following the toggle. With the toggle on, **Apply all** under **Suggestions** opts in every game listed with HDR at once.
+- **HDR enabled** and **Use the default for all** on the **Games** page: one view lists exactly the games that will turn HDR on, and the other makes every game with its own HDR setting follow the default again.
 - **Emulators**: RetroArch, Dolphin, PCSX2, RPCS3, PPSSPP, DuckStation, Cemu, Xenia Canary, Ryujinx, shadPS4 and xemu are listed on the **Games** page under **Emulators**, so they get HDR settings of their own.
 
 ### Changed
+- The **Games** page has a plainer look: the filters are tabs (**All**, **Supports HDR**, **HDR enabled**, **Own setting**, **Suggestions**, **HDR mods**) with a store menu beside them, so a view and a store can be combined; on a narrow window a **Show** menu takes the tabs' place. The list's **HDR behavior** column says what each game does (**Enabled**, **Not managed** or **Game managed**), in bold when it is the game's own setting, and **HDR support** is an icon with its name; an info button shows what the icons mean. The rounded labels and the violet marks are gone, and the Status card and History use the same HDR icon.
+- Files from earlier versions keep working: games saved as **Turn HDR on** only because it was the default now follow the default (which still turns HDR on), and going back to an earlier version keeps working too.
+- Turning on Windows Auto HDR or NVIDIA RTX HDR for a game, or installing an HDR mod for it, also sets the game to **Turn HDR on** when it would not turn HDR on, since they show HDR only while Windows is in HDR. **When I press Play in Steam** and **When I press Play in the Xbox app** are grayed out for games that don't turn HDR on.
+- `huedra games` shows what each game does with HDR, marked "(default)" when it follows the default.
 - The settings window reads the displays' peak brightness only when the displays change, instead of every second.
 - The log says how long Windows took to report a game coming to the front, beside how long Huedra took to ask for the switch.
 - HDR mod downloads must end where Huedra expects them: on GitHub, a GitHub Pages site, reshade.me, or the RenoDX project's site. A download that a redirect sends anywhere else is refused before anything is unpacked.
+- Less text in the window: what a setting does now shows when you rest the pointer on it, on every page, in the game details and on each mode of the Status page. Every setting has an icon. The line under a setting's name only shows what you need at once, such as when updates were last checked or why a switch is unavailable. Screen readers still read every explanation.
 - HDR turns on sooner the first time a game runs: Huedra now asks for the switch before it writes the game's Auto HDR and RTX HDR values, which took about 170 ms with an NVIDIA driver.
 
 ## 1.3.1 — 2026-11-18

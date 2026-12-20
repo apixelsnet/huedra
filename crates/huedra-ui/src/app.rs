@@ -14,11 +14,12 @@ use std::time::{Duration, SystemTime};
 use huedra_core::color::Installed;
 use huedra_core::command;
 use huedra_core::config::{
-    CloseAction, Config, GameHdr, GameSettings, ManualDisplays, Seconds, UpdatePolicy,
+    CloseAction, Config, GameHdr, GameSettings, GamesHdr, ManualDisplays, ResolvedHdr, Seconds,
+    UpdatePolicy,
 };
 use huedra_core::display::{Display, DisplayId, HdrPeaks, HdrState, HdrSupport, SdrBrightness};
 use huedra_core::engine::{Mode, TriggerId};
-use huedra_core::gameinfo::{Cache, GameInfo};
+use huedra_core::gameinfo::{Cache, GameInfo, WikiHdr};
 use huedra_core::geometry::WindowGeometry;
 use huedra_core::icon;
 use huedra_core::ipc::{HistoryKind, Request, Response, StatusReport};
@@ -125,10 +126,16 @@ struct State {
     covers: HashMap<GameId, Image>,
     covers_started: bool,
     search: String,
-    filter: String,
+    /// The Games page's view ("all", "hdr", "on", "own", "suggest", "mods")
+    /// and store (`None`: all stores).
+    view: &'static str,
+    store: Option<Store>,
     selected: Option<GameId>,
     /// Result of the last desktop shortcut made, for the game it was made for.
     launch_note: Option<(GameId, String)>,
+    /// Why a game's HDR setting just changed to Turn HDR on (D4: an HDR mod,
+    /// Auto HDR or RTX HDR needs HDR), for that game's pane.
+    hdr_note: Option<(GameId, String)>,
     /// The version the update dialog was last shown for in this window.
     update_shown: Option<huedra_core::update::Version>,
     /// The failed switch whose notice was closed (its day, time and reason).
@@ -272,6 +279,8 @@ pub fn run(locations: Locations, page: Page) -> Result<(), slint::PlatformError>
             .into(),
     );
 
+    #[cfg(feature = "sample")]
+    sample::seed_config(&locations.config);
     let config = Config::load(&locations.config).unwrap_or_default();
     ui.set_disclaimer_accepted(config.general.disclaimer_accepted);
     ui.set_show_disclaimer(!config.general.disclaimer_accepted);
@@ -315,9 +324,11 @@ pub fn run(locations: Locations, page: Page) -> Result<(), slint::PlatformError>
         covers: HashMap::new(),
         covers_started: false,
         search: String::new(),
-        filter: "all".into(),
+        view: "all",
+        store: None,
         selected: None,
         launch_note: None,
+        hdr_note: None,
         update_shown: None,
         failure_closed: None,
         failure: None,
@@ -1105,7 +1116,7 @@ fn now_rows(state: &State, report: &StatusReport) -> Vec<NowRow> {
     let mut rows = Vec::new();
     for id in &report.active_games {
         if let Some(game) = state.games.iter().find(|g| g.id.as_str() == id) {
-            let setting = setting_of(state, &game.id);
+            let setting = resolved(state, &game.id).hdr;
             let custom = state
                 .config
                 .game(&game.id)
@@ -1203,32 +1214,43 @@ fn join(items: &[&str]) -> String {
 
 // ---- Games ------------------------------------------------------------
 
-fn setting_of(state: &State, id: &GameId) -> GameHdr {
-    state.config.game(id).map(|s| s.hdr).unwrap_or_default()
+/// What PCGamingWiki says about a game's HDR, as "Include games that
+/// support HDR" reads it.
+fn wiki_hdr(state: &State, id: &GameId) -> WikiHdr {
+    state.info.get(id).map_or(WikiHdr::Unknown, |i| i.hdr)
+}
+
+/// What a game does with HDR: its own choice or the default's.
+fn resolved(state: &State, id: &GameId) -> ResolvedHdr {
+    state.config.game_hdr(id, || wiki_hdr(state, id))
 }
 
 /// What the list shows about a game, used for its row and the filters.
 struct Cues {
     /// HDR support: hdr, limited, no, mod, unknown, pending, or empty.
     hdr: &'static str,
-    /// Whether it has its own setting (not the default).
-    own: bool,
-    /// The suggested setting where it differs from the current one.
+    /// Supports HDR: listed with HDR or limited HDR, or has an HDR mod.
+    has_hdr: bool,
+    /// What it does with HDR, and whether that is its own choice.
+    resolved: ResolvedHdr,
+    /// The suggested setting where it differs from what it does.
     suggestion: Option<GameHdr>,
     /// HDR mod: "installed", "available" (on a list) or empty.
     hdr_mod: &'static str,
 }
 
 fn cues(state: &State, game: &Game) -> Cues {
-    use huedra_core::gameinfo::WikiHdr;
-    let setting = setting_of(state, &game.id);
+    let resolved = resolved(state, &game.id);
+    let modded = installed_mod(state, &game.id).is_some() || state.found.contains_key(&game.id);
     let info = state
         .config
         .general
         .game_info
         .then(|| state.info.get(&game.id))
         .flatten();
-    let hdr = if !state.config.general.game_info || !has_wiki_page(game.store) {
+    let hdr = if modded {
+        "mod"
+    } else if !state.config.general.game_info || !has_wiki_page(game.store) {
         ""
     } else {
         match info {
@@ -1245,11 +1267,12 @@ fn cues(state: &State, game: &Game) -> Cues {
     };
     Cues {
         hdr,
-        own: setting != GameHdr::default(),
+        has_hdr: modded || matches!(hdr, "hdr" | "limited"),
+        resolved,
         suggestion: info
             .and_then(|_| wiki_suggestion(state, game))
-            .filter(|s| *s != setting),
-        hdr_mod: if installed_mod(state, &game.id).is_some() || state.found.contains_key(&game.id) {
+            .filter(|s| *s != resolved.hdr),
+        hdr_mod: if modded {
             "installed"
         } else if mod_for(state, game).is_some()
             && info.and_then(GameInfo::anticheat_name).is_none()
@@ -1268,7 +1291,11 @@ fn wiki_suggestion(state: &State, game: &Game) -> Option<GameHdr> {
     if installed_mod(state, &game.id).is_some() || state.found.contains_key(&game.id) {
         return None;
     }
-    state.info.get(&game.id).and_then(|i| i.hdr.suggestion())
+    let suggestion = state.info.get(&game.id).and_then(|i| i.hdr.suggestion())?;
+    // Auto HDR and RTX HDR show HDR only while Windows is in HDR, so a game
+    // using either is never told to leave HDR alone.
+    let converts = state.config.auto_hdr_on(&game.id) || state.config.rtx_hdr_on(&game.id);
+    (!(converts && suggestion == GameHdr::DoNotChange)).then_some(suggestion)
 }
 
 /// The record of the mod Huedra installed for a game, if any.
@@ -1401,16 +1428,77 @@ fn mod_view(state: &State, game: &Game) -> (&'static str, String, String, String
     (kind, title, detail, note, link(entry))
 }
 
-/// Whether a game passes the chosen filter: a store, or one of the cues.
-fn passes(filter: &str, game: &Game, cues: &Cues) -> bool {
-    match filter {
-        "all" => true,
-        "hdr" => matches!(cues.hdr, "hdr" | "limited"),
-        "own" => cues.own,
+/// Whether a game passes the chosen view.
+fn passes(view: &str, cues: &Cues) -> bool {
+    match view {
+        "hdr" => cues.has_hdr,
+        "on" => cues.resolved.hdr == GameHdr::EnableWhileRunning,
+        "own" => cues.resolved.own,
         "suggest" => cues.suggestion.is_some(),
         "mods" => !cues.hdr_mod.is_empty(),
-        store => game.store.key() == store,
+        _ => true,
     }
+}
+
+/// The stores the Games page lists, in this order, where they have games.
+const STORES: [Store; 16] = [
+    Store::Steam,
+    Store::Epic,
+    Store::Gog,
+    Store::Xbox,
+    Store::Ea,
+    Store::Ubisoft,
+    Store::Rockstar,
+    Store::BattleNet,
+    Store::Riot,
+    Store::HoYoPlay,
+    Store::Amazon,
+    Store::Itch,
+    Store::Heroic,
+    Store::GameBar,
+    Store::Emulator,
+    Store::Manual,
+];
+
+/// The stores with games, for the store menu ("All stores" comes first).
+fn stores_with_games(state: &State) -> Vec<(Store, usize)> {
+    STORES
+        .iter()
+        .map(|store| {
+            (
+                *store,
+                state.games.iter().filter(|g| g.store == *store).count(),
+            )
+        })
+        .filter(|(_, n)| *n > 0)
+        .collect()
+}
+
+/// The views the Games page offers: All, HDR enabled and Own setting
+/// always; Supports HDR and Suggestions with game information; HDR mods
+/// while mods are looked up and a game has one.
+fn views(state: &State, any_mod: bool) -> Vec<(&'static str, &'static str)> {
+    let info = state.config.general.game_info;
+    [
+        ("all", "All", true),
+        ("hdr", "Supports HDR", info),
+        ("on", "HDR enabled", true),
+        ("own", "Own setting", true),
+        ("suggest", "Suggestions", info),
+        ("mods", "HDR mods", state.config.general.hdr_mods && any_mod),
+    ]
+    .into_iter()
+    .filter(|(_, _, shown)| *shown)
+    .map(|(key, label, _)| (key, label))
+    .collect()
+}
+
+/// Whether any listed game has an HDR mod, installed or available.
+fn any_mod(state: &State) -> bool {
+    state
+        .games
+        .iter()
+        .any(|g| !cues(state, g).hdr_mod.is_empty())
 }
 
 /// One of six tints for a game's tile, the same for a name every time.
@@ -1434,10 +1522,24 @@ fn info_text(state: &State, id: &GameId) -> String {
 
 fn show_games(ui: &SettingsWindow, state: &State) {
     let search = state.search.to_lowercase();
-    let all: Vec<(&Game, Cues)> = state.games.iter().map(|g| (g, cues(state, g))).collect();
+    // Tab counts are counted within the chosen store.
+    let all: Vec<(&Game, Cues)> = state
+        .games
+        .iter()
+        .filter(|g| state.store.is_none_or(|s| g.store == s))
+        .map(|g| (g, cues(state, g)))
+        .collect();
+    let with_mods = all.iter().filter(|(_, c)| !c.hdr_mod.is_empty()).count();
+    let views = views(state, with_mods > 0);
+    // A view that is no longer offered (game information turned off) shows
+    // everything.
+    let view = views
+        .iter()
+        .find(|(key, _)| *key == state.view)
+        .map_or("all", |(key, _)| *key);
     let mut rows: Vec<GameRow> = all
         .iter()
-        .filter(|(g, c)| passes(&state.filter, g, c))
+        .filter(|(_, c)| passes(view, c))
         .filter(|(g, _)| search.is_empty() || g.name.to_lowercase().contains(&search))
         .map(|(g, c)| {
             let running = state.running.iter().any(|r| r == g.id.as_str());
@@ -1455,14 +1557,13 @@ fn show_games(ui: &SettingsWindow, state: &State) {
                 .into(),
                 hdr_mod: c.hdr_mod.into(),
                 hdr: c.hdr.into(),
-                setting: if c.own {
-                    setting_of(state, &g.id).label()
-                } else {
-                    "Default"
-                }
-                .into(),
-                own: c.own,
-                suggestion: c.suggestion.map(GameHdr::label).unwrap_or_default().into(),
+                setting: c.resolved.hdr.state_label().into(),
+                own: c.resolved.own,
+                suggestion: c
+                    .suggestion
+                    .map(GameHdr::state_label)
+                    .unwrap_or_default()
+                    .into(),
                 running,
                 tint: tint(&g.name),
                 cover: state.covers.get(&g.id).cloned().unwrap_or_default(),
@@ -1473,77 +1574,67 @@ fn show_games(ui: &SettingsWindow, state: &State) {
     ui.set_games(ModelRc::new(VecModel::from(rows)));
 
     let cue_count = |f: &dyn Fn(&Cues) -> bool| count(all.iter().filter(|(_, c)| f(c)).count());
-    let suggest = cue_count(&|c| c.suggestion.is_some());
-    let mut cue_chips = Vec::new();
-    if state.config.general.game_info {
-        cue_chips.push(StoreChip {
-            key: "hdr".into(),
-            label: "Supports HDR".into(),
-            count: cue_count(&|c| matches!(c.hdr, "hdr" | "limited")),
-        });
+    let tabs: Vec<StoreChip> = views
+        .iter()
+        .map(|(key, label)| StoreChip {
+            key: (*key).into(),
+            label: (*label).into(),
+            count: cue_count(&|c| passes(key, c)),
+        })
+        .collect();
+    // The same views for the menu that replaces the tabs on narrow pages.
+    let view_options: Vec<SharedString> = tabs
+        .iter()
+        .map(|t| format!("{} ({})", t.label, t.count).into())
+        .collect();
+    if !ui
+        .get_view_options()
+        .iter()
+        .eq(view_options.iter().cloned())
+    {
+        ui.set_view_options(ModelRc::new(VecModel::from(view_options)));
     }
-    cue_chips.push(StoreChip {
-        key: "own".into(),
-        label: "Own setting".into(),
-        count: cue_count(&|c| c.own),
-    });
-    if state.config.general.game_info {
-        cue_chips.push(StoreChip {
-            key: "suggest".into(),
-            label: "Suggestions".into(),
-            count: suggest,
-        });
+    // Replaced only when the counts change, so a tab keeps the keyboard focus.
+    if !ui.get_view_tabs().iter().eq(tabs.iter().cloned()) {
+        ui.set_view_tabs(ModelRc::new(VecModel::from(tabs)));
     }
-    let with_mods = cue_count(&|c| !c.hdr_mod.is_empty());
-    if state.config.general.hdr_mods && with_mods > 0 {
-        cue_chips.push(StoreChip {
-            key: "mods".into(),
-            label: "HDR mods".into(),
-            count: with_mods,
-        });
-    }
-    if !ui.get_cue_chips().iter().eq(cue_chips.iter().cloned()) {
-        ui.set_cue_chips(ModelRc::new(VecModel::from(cue_chips)));
-    }
-    ui.set_suggest_count(suggest);
+    ui.set_view_index(count(
+        views.iter().position(|(key, _)| *key == view).unwrap_or(0),
+    ));
+    ui.set_view(view.into());
+    ui.set_suggest_count(cue_count(&|c| c.suggestion.is_some()));
+    ui.set_own_count(cue_count(&|c| c.resolved.own));
 
+    let stores = stores_with_games(state);
+    let mut options: Vec<SharedString> = vec!["All stores".into()];
+    options.extend(
+        stores
+            .iter()
+            .map(|(store, n)| format!("{} ({n})", store_label(*store)).into()),
+    );
+    if !ui.get_store_options().iter().eq(options.iter().cloned()) {
+        ui.set_store_options(ModelRc::new(VecModel::from(options)));
+    }
+    ui.set_store_index(
+        state
+            .store
+            .and_then(|s| stores.iter().position(|(store, _)| *store == s))
+            .map_or(0, |i| count(i + 1)),
+    );
+    // The setup's summary names the stores.
     let mut chips = vec![StoreChip {
         key: "all".into(),
         label: "All".into(),
         count: count(state.games.len()),
     }];
-    for store in [
-        Store::Steam,
-        Store::Epic,
-        Store::Gog,
-        Store::Xbox,
-        Store::Ea,
-        Store::Ubisoft,
-        Store::Rockstar,
-        Store::BattleNet,
-        Store::Riot,
-        Store::HoYoPlay,
-        Store::Amazon,
-        Store::Itch,
-        Store::Heroic,
-        Store::GameBar,
-        Store::Emulator,
-        Store::Manual,
-    ] {
-        let n = state.games.iter().filter(|g| g.store == store).count();
-        if n > 0 {
-            chips.push(StoreChip {
-                key: store.key().into(),
-                label: store_label(store).into(),
-                count: count(n),
-            });
-        }
-    }
-    // Replaced only when the counts change, so a chip keeps the keyboard focus.
+    chips.extend(stores.iter().map(|(store, n)| StoreChip {
+        key: store.key().into(),
+        label: store_label(*store).into(),
+        count: count(*n),
+    }));
     if !ui.get_chips().iter().eq(chips.iter().cloned()) {
         ui.set_chips(ModelRc::new(VecModel::from(chips)));
     }
-    ui.set_filter(state.filter.as_str().into());
     ui.set_game_total(count(state.games.len()));
     ui.set_mods_installed(count(state.installed.len()));
     show_detail(ui, state);
@@ -1586,6 +1677,24 @@ fn show_detail(ui: &SettingsWindow, state: &State) {
     }
 }
 
+/// Something that shows HDR only while Windows is in HDR (an HDR mod, Auto
+/// HDR, RTX HDR) was turned on for a game that would not turn HDR on: the
+/// game is set to Turn HDR on, by its own setting, and its pane says why.
+/// Returns whether the setting changed.
+fn needs_hdr(state: &mut State, id: &GameId, what: &str) -> bool {
+    if resolved(state, id).hdr == GameHdr::EnableWhileRunning {
+        return false;
+    }
+    edit(state, |c| {
+        c.set_game_hdr(id, Some(GameHdr::EnableWhileRunning))
+    });
+    state.hdr_note = Some((
+        id.clone(),
+        format!("Set to Turn HDR on: {what} only while Windows is in HDR."),
+    ));
+    true
+}
+
 /// Makes the next `show_detail` build a fresh panel. Needed when a value
 /// changes from outside its control (a reset, a suggestion): a control the
 /// user has changed no longer follows its binding.
@@ -1597,10 +1706,19 @@ fn renew_detail(ui: &slint::Weak<SettingsWindow>) {
 
 fn detail_of(state: &State, game: &Game) -> GameDetail {
     let settings = state.config.game(&game.id);
-    let setting = settings.map(|s| s.hdr).unwrap_or_default();
+    let resolved = resolved(state, &game.id);
     let info: Option<&GameInfo> = state.info.get(&game.id);
-    let suggestion = wiki_suggestion(state, game);
-    let index = |hdr: GameHdr| count(HDR_SETTINGS.iter().position(|h| *h == hdr).unwrap_or(0));
+    // Only where it differs from what the game does now.
+    let suggestion = wiki_suggestion(state, game).filter(|s| *s != resolved.hdr);
+    // 0 is "Default (…)"; the choices follow.
+    let index = |hdr: GameHdr| {
+        count(
+            HDR_SETTINGS
+                .iter()
+                .position(|h| *h == hdr)
+                .map_or(0, |i| i + 1),
+        )
+    };
     let delay = settings
         .and_then(|s| s.start_delay)
         .unwrap_or(state.config.general.start_delay);
@@ -1615,7 +1733,20 @@ fn detail_of(state: &State, game: &Game) -> GameDetail {
         initial: initial(&game.name).into(),
         store: game.store.label().into(),
         path: game.exe.as_deref().unwrap_or(&game.install_dir).into(),
-        setting_index: index(setting),
+        setting_index: if resolved.own { index(resolved.hdr) } else { 0 },
+        default_label: state
+            .config
+            .default_hdr(&game.id, || wiki_hdr(state, &game.id))
+            .label()
+            .into(),
+        hdr_on: resolved.hdr == GameHdr::EnableWhileRunning,
+        hdr_note: state
+            .hdr_note
+            .as_ref()
+            .filter(|(id, _)| *id == game.id)
+            .map(|(_, note)| note.as_str())
+            .unwrap_or_default()
+            .into(),
         delay: secs(delay),
         hold: secs(hold),
         custom_timing: settings.is_some_and(|s| s.start_delay.is_some() || s.hold.is_some()),
@@ -1758,7 +1889,40 @@ fn wire_games(ui: &SettingsWindow) {
     let r = refresh.clone();
     ui.on_search_changed(move |text| r(&|s| s.search = text.to_string()));
     let r = refresh.clone();
-    ui.on_filter_changed(move |key| r(&|s| s.filter = key.to_string()));
+    ui.on_view_changed(move |index| {
+        r(&|s| {
+            let views = views(s, any_mod(s));
+            if let Some((key, _)) = usize::try_from(index).ok().and_then(|i| views.get(i)) {
+                s.view = *key;
+            }
+        });
+    });
+    let r = refresh.clone();
+    ui.on_store_changed(move |index| {
+        r(&|s| {
+            s.store = usize::try_from(index)
+                .ok()
+                .and_then(|i| i.checked_sub(1))
+                .and_then(|i| stores_with_games(s).get(i).map(|(store, _)| *store));
+        });
+    });
+    let r = refresh.clone();
+    let weak = ui.as_weak();
+    ui.on_reset_own_settings(move || {
+        renew_detail(&weak);
+        r(&|s| {
+            let own: Vec<GameId> = s
+                .games
+                .iter()
+                .filter(|g| s.config.own_hdr(&g.id).is_some())
+                .map(|g| g.id.clone())
+                .collect();
+            edit(s, |c| {
+                c.reset_game_hdr(&own);
+            });
+            s.hdr_note = None;
+        });
+    });
     let r = refresh.clone();
     ui.on_select_game(move |id| r(&|s| s.selected = Some(GameId::from_raw(id.as_str()))));
     let r = refresh.clone();
@@ -1766,12 +1930,15 @@ fn wire_games(ui: &SettingsWindow) {
 
     let r = refresh.clone();
     ui.on_set_game_setting(move |id, index| {
-        let hdr = HDR_SETTINGS
-            .get(usize::try_from(index).unwrap_or(0))
-            .copied()
-            .unwrap_or_default();
+        // 0 follows the default.
+        let hdr = usize::try_from(index)
+            .ok()
+            .and_then(|i| i.checked_sub(1))
+            .and_then(|i| HDR_SETTINGS.get(i))
+            .copied();
         r(&|s| {
-            edit(s, |c| c.game_mut(&GameId::from_raw(id.as_str())).hdr = hdr);
+            edit(s, |c| c.set_game_hdr(&GameId::from_raw(id.as_str()), hdr));
+            s.hdr_note = None;
         });
     });
     let r = refresh.clone();
@@ -1811,7 +1978,7 @@ fn wire_games(ui: &SettingsWindow) {
         r(&|s| {
             let id = GameId::from_raw(id.as_str());
             if let Some(hdr) = s.info.get(&id).and_then(|i| i.hdr.suggestion()) {
-                edit(s, |c| c.game_mut(&id).hdr = hdr);
+                edit(s, |c| c.set_game_hdr(&id, Some(hdr)));
             }
         });
     });
@@ -1827,11 +1994,11 @@ fn wire_games(ui: &SettingsWindow) {
                 .collect();
             edit(s, |c| {
                 for (id, hdr) in &changes {
-                    c.game_mut(id).hdr = *hdr;
+                    c.set_game_hdr(id, Some(*hdr));
                 }
             });
-            if s.filter == "suggest" {
-                s.filter = "all".into();
+            if s.view == "suggest" {
+                s.view = "all";
             }
         });
     });
@@ -1905,12 +2072,26 @@ fn wire_games(ui: &SettingsWindow) {
         });
     });
     let r = refresh.clone();
+    let weak = ui.as_weak();
     ui.on_set_game_auto_hdr(move |id, on| {
-        r(&|s| edit(s, |c| c.set_auto_hdr(&GameId::from_raw(id.as_str()), on)));
+        r(&|s| {
+            let id = GameId::from_raw(id.as_str());
+            edit(s, |c| c.set_auto_hdr(&id, on));
+            if on && needs_hdr(s, &id, "Windows Auto HDR works") {
+                renew_detail(&weak);
+            }
+        });
     });
     let r = refresh.clone();
+    let weak = ui.as_weak();
     ui.on_set_game_rtx_hdr(move |id, on| {
-        r(&|s| edit(s, |c| c.set_rtx_hdr(&GameId::from_raw(id.as_str()), on)));
+        r(&|s| {
+            let id = GameId::from_raw(id.as_str());
+            edit(s, |c| c.set_rtx_hdr(&id, on));
+            if on && needs_hdr(s, &id, "NVIDIA RTX HDR works") {
+                renew_detail(&weak);
+            }
+        });
     });
     wire_mods(ui);
     let r = refresh.clone();
@@ -2443,6 +2624,9 @@ fn start_install(ui: &SettingsWindow, state: &mut State) {
                         s.installed.retain(|m| m.game != record.game);
                         s.installed.push(record);
                         edit(s, |c| c.game_mut(&game).hdr_mod = Some(source));
+                        if !update && needs_hdr(s, &game, "the HDR mod shows HDR") {
+                            ui.set_details(ModelRc::default());
+                        }
                         if update {
                             mod_result(
                                 &ui,
@@ -2951,6 +3135,8 @@ fn show_settings(ui: &SettingsWindow, state: &State) {
         CloseAction::Quit => 1,
     });
     ui.set_game_info(g.game_info);
+    ui.set_choose_games(g.games_hdr != GamesHdr::All);
+    ui.set_include_supported(g.games_hdr == GamesHdr::ChosenAndSupported);
     ui.set_games_auto_hdr(g.auto_hdr);
     ui.set_games_rtx_hdr(g.rtx_hdr);
     ui.set_rtx_available(state.rtx_available);
@@ -3136,6 +3322,31 @@ fn wire_settings(ui: &SettingsWindow) {
             }
         }
     });
+    // Which games use HDR; games that follow it change too, so the details
+    // pane is drawn again. Turning the toggle off clears the switch under it.
+    for include in [false, true] {
+        let c = change.clone();
+        let weak = ui.as_weak();
+        let apply = move |on: bool| {
+            let games_hdr = match (include, on) {
+                (false, false) => GamesHdr::All,
+                (false, true) | (true, false) => GamesHdr::Chosen,
+                (true, true) => GamesHdr::ChosenAndSupported,
+            };
+            c(&|c| c.general.games_hdr = games_hdr);
+            if let Some(ui) = weak.upgrade() {
+                with_state(|s| {
+                    show_settings(&ui, s);
+                    refresh_games(&ui, s);
+                });
+            }
+        };
+        if include {
+            ui.on_set_include_supported(apply);
+        } else {
+            ui.on_set_choose_games(apply);
+        }
+    }
     // Defaults for games; games that follow them change too, so the
     // details pane is drawn again.
     for (setter, which) in [(0, "auto"), (1, "rtx"), (2, "mods")] {

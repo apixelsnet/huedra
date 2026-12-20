@@ -4,7 +4,8 @@
 //! is shown with attribution; only the fields used here are stored.
 //! Feature doc: `docs/features/13-game-info.md`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
@@ -188,6 +189,44 @@ impl Cache {
     pub fn put(&mut self, info: GameInfo) {
         self.entries.retain(|e| e.id != info.id);
         self.entries.push(info);
+    }
+}
+
+/// The cache as the tray reads it, for "Include games that support HDR":
+/// loaded at the first question, and again only when the file changed (its
+/// modified time or size). The tray never fetches; the settings window
+/// writes the file.
+#[derive(Debug)]
+pub struct CacheReader {
+    path: PathBuf,
+    stamp: Option<(SystemTime, u64)>,
+    loaded: bool,
+    cache: Cache,
+}
+
+impl CacheReader {
+    /// A reader for `gameinfo.toml` at `path`; nothing is read yet.
+    pub fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            stamp: None,
+            loaded: false,
+            cache: Cache::default(),
+        }
+    }
+
+    /// What the wiki says about a game's HDR; [`WikiHdr::Unknown`] when the
+    /// game was not looked up or the file is missing or damaged.
+    pub fn hdr(&mut self, id: &GameId) -> WikiHdr {
+        let stamp = std::fs::metadata(&self.path)
+            .ok()
+            .and_then(|m| Some((m.modified().ok()?, m.len())));
+        if !self.loaded || stamp != self.stamp {
+            self.cache = Cache::load(&self.path);
+            self.stamp = stamp;
+            self.loaded = true;
+        }
+        self.cache.get(id).map_or(WikiHdr::Unknown, |info| info.hdr)
     }
 }
 
@@ -517,6 +556,33 @@ mod tests {
         assert_eq!(loaded.get(&info.id), Some(&info), "round trip, one entry");
         assert!(!info.is_stale(100 + MAX_AGE_SECS), "fresh at the limit");
         assert!(info.is_stale(101 + MAX_AGE_SECS), "stale after");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reader_follows_the_file() {
+        let dir = std::env::temp_dir().join(format!("huedra-gamereader-{}", std::process::id()));
+        let path = dir.join("gameinfo.toml");
+        let id = GameId::from_raw("steam:1");
+        let mut reader = CacheReader::new(path.clone());
+        assert_eq!(reader.hdr(&id), WikiHdr::Unknown, "no file");
+        let mut cache = Cache::default();
+        cache.put(GameInfo {
+            hdr: WikiHdr::Supported,
+            page: Some("Game".into()),
+            ..GameInfo::not_found(id.clone(), 1)
+        });
+        cache.save(&path).expect("save");
+        assert_eq!(reader.hdr(&id), WikiHdr::Supported, "file written later");
+        cache.put(GameInfo {
+            hdr: WikiHdr::NotSupported,
+            page: Some("Game_(2026_video_game)".into()),
+            ..GameInfo::not_found(id.clone(), 2)
+        });
+        cache.save(&path).expect("save");
+        assert_eq!(reader.hdr(&id), WikiHdr::NotSupported, "file changed");
+        std::fs::write(&path, "not toml [").expect("write");
+        assert_eq!(reader.hdr(&id), WikiHdr::Unknown, "damaged file");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

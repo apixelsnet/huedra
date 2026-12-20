@@ -815,81 +815,6 @@ export component KeyCap inherits Rectangle {
     }
 }
 
-// A filter in a row of chips: one is chosen at a time. A colored dot can
-// mark what the filter shows (pink for HDR, violet for suggestions).
-export component FilterChip inherits Rectangle {
-    in property <string> text;
-    in property <int> count;
-    in property <bool> selected;
-    in property <bool> has-dot;
-    in property <color> dot;
-    callback clicked();
-    height: 28px;
-    width: layout.preferred-width;
-    border-radius: 14px;
-    background: root.selected ? Theme.accent : touch.has-hover ? Theme.control-fill-hover : Theme.control-fill;
-    animate background { duration: Theme.hover-time; }
-    forward-focus: focus;
-    accessible-role: button;
-    accessible-label: root.text + ", " + root.count;
-    accessible-item-selected: root.selected;
-    accessible-action-default => {
-        root.clicked();
-    }
-    layout := HorizontalLayout {
-        padding-left: 11px;
-        padding-right: 11px;
-        spacing: 6px;
-        if root.has-dot: VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 7px;
-                height: 7px;
-                border-radius: 3.5px;
-                background: root.selected ? Theme.on-accent : root.dot;
-            }
-        }
-        Text {
-            text: root.text;
-            font-size: Theme.caption-size;
-            font-weight: root.selected ? 600 : 400;
-            color: root.selected ? Theme.on-accent : Theme.text;
-            vertical-alignment: center;
-            accessible-role: none;
-        }
-        Text {
-            text: root.count;
-            font-size: Theme.caption-size;
-            color: root.selected ? Theme.on-accent : Theme.text-muted;
-            vertical-alignment: center;
-            accessible-role: none;
-        }
-    }
-    touch := TouchArea {
-        clicked => {
-            root.clicked();
-        }
-    }
-    focus := FocusScope {
-        x: 0;
-        width: 0px;
-        key-pressed(event) => {
-            if event.text == Key.Space || event.text == Key.Return {
-                root.clicked();
-                return accept;
-            }
-            reject
-        }
-    }
-    if focus.has-focus: FocusRing {
-        x: -3px;
-        y: -3px;
-        width: parent.width + 6px;
-        height: parent.height + 6px;
-        border-radius: parent.border-radius + 3px;
-    }
-}
-
 // A status bar in the page, as Windows' InfoBar: `info` or `update`
 // (accent), `success`, `warning` or `error`. The icon's shape tells the
 // kinds apart as well as the color. Action buttons go in as children;
@@ -1260,13 +1185,63 @@ export component FlyButton inherits Rectangle {
     }
 }
 
+// The content of a tooltip, as WinUI's ToolTip: wrapped text up to 320 px
+// wide on the window's surface. It goes in a `Tooltip`, which shows it
+// near the pointer half a second after the pointer rests on its parent.
+export component TipBox inherits Rectangle {
+    in property <string> text;
+    property <length> pad-x: 9px;
+    property <length> pad-y: 7px;
+    width: min(320px, measure.preferred-width + 2 * root.pad-x);
+    // At least 32 px, the frame `Tooltip` draws under it, so none shows.
+    height: max(32px, label.preferred-height + 2 * root.pad-y);
+    border-radius: Theme.radius-control;
+    border-width: 1px;
+    border-color: Theme.divider;
+    background: Theme.surface;
+    // The text on one line, to size the box for short tips. Placed at 0,0:
+    // a child without a position counts toward the box's own size, and
+    // `Tooltip` sizes its frame by that (it made a wide bar behind the tip).
+    measure := Text {
+        x: 0;
+        y: 0;
+        visible: false;
+        text: root.text;
+        font-size: Theme.caption-size;
+        wrap: no-wrap;
+        accessible-role: none;
+    }
+    label := Text {
+        x: root.pad-x;
+        y: (root.height - self.height) / 2;
+        width: root.width - 2 * root.pad-x;
+        height: self.preferred-height;
+        text: root.text;
+        font-size: Theme.caption-size;
+        color: Theme.text;
+        wrap: word-wrap;
+        accessible-role: none;
+    }
+}
+
 // A setting inside an Expander: indented under the header's icon, with a
 // line above it unless it is the first. The control goes in as a child.
+// `tip` explains the setting in a tooltip; `description` stays on the row,
+// for what the user needs to see at once (a value, a state, why it is off).
 export component SubRow inherits Rectangle {
     in property <string> title;
     in property <string> description;
+    in property <string> tip;
     in property <bool> first;
     min-height: 52px;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+    accessible-description: root.tip;
+    if root.tip != "": Tooltip {
+        TipBox {
+            text: root.tip;
+        }
+    }
     if !root.first: Rectangle {
         x: 52px;
         y: 0;

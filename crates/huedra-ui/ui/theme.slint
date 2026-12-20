@@ -37,6 +37,13 @@ export global Theme {
     // triangle, in color while HDR is on and gray in SDR.
     out property <image> chart-hdr: @image-url("assets/chart-hdr.svg");
     out property <image> chart-sdr: @image-url("assets/chart-sdr.svg");
+    // The HDR support icons (16 px, drawn in one color and tinted): HDR,
+    // limited HDR, HDR through a mod, no HDR, not recorded.
+    out property <image> icon-hdr: @image-url("assets/hdr-on.svg");
+    out property <image> icon-hdr-limited: @image-url("assets/hdr-limited.svg");
+    out property <image> icon-hdr-mod: @image-url("assets/hdr-mod.svg");
+    out property <image> icon-hdr-none: @image-url("assets/hdr-none.svg");
+    out property <image> icon-hdr-unknown: @image-url("assets/hdr-unknown.svg");
 
     // See-through fills, as WinUI's: what sits on the window (cards, setting
     // rows) and what sits on a card (buttons, text boxes, tiles) lets the
@@ -84,8 +91,6 @@ export global Theme {
     out property <color> info-bg: dark ? #1F3242 : #E5F1FB;
     // HDR labels use pink, and only they do.
     out property <color> hdr-label: dark ? #FF6F9A : #C4174F;
-    // Violet text and marks (suggestions, information), readable on both.
-    out property <color> violet-text: dark ? #B57BFF : #7A2BE0;
 
     // Sizes.
     out property <length> radius-control: 4px;
