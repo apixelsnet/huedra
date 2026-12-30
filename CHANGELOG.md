@@ -2,7 +2,7 @@
 
 Changes that matter to people using Huedra (not the project's own build and workflow changes). Versions follow `MAJOR.MINOR.PATCH`; the updater installs only versions newer than the running one.
 
-## Unreleased
+## 1.4.1 — 2026-12-30
 
 ### Fixed
 - **Overwatch** no longer shows **No HDR** ([#62](https://github.com/apixelsnet/huedra/issues/62)). PCGamingWiki keeps the retired 2016 game under that name, and Huedra took its page; it now reads the page of the current game, which supports HDR.
