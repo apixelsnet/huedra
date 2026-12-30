@@ -2,6 +2,12 @@
 
 Changes that matter to people using Huedra (not the project's own build and workflow changes). Versions follow `MAJOR.MINOR.PATCH`; the updater installs only versions newer than the running one.
 
+## Unreleased
+
+### Fixed
+- **Overwatch** no longer shows **No HDR** ([#62](https://github.com/apixelsnet/huedra/issues/62)). PCGamingWiki keeps the retired 2016 game under that name, and Huedra took its page; it now reads the page of the current game, which supports HDR.
+- Game information no longer comes from another game with a similar name: Counter-Strike 2 was read as Counter-Strike Online 2, and League of Legends as Song of Nunu, so their anti-cheat was missed too. Huedra now picks the page that lists the game's Steam ID, or that has the game's title (the newest game, when several share it). A Steam game that PCGamingWiki has no page for says so instead of showing another game's details. Saved results are looked up again the next time the settings window opens.
+
 ## 1.4.0 — 2026-12-20
 
 ### Added

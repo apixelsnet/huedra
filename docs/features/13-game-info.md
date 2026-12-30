@@ -3,8 +3,8 @@
 HDR support and notes for each game, from PCGamingWiki.
 
 ## Scope
-- Steam: `GET /api/appid.php?appid=N` (redirects to the page), then `GET /w/api.php?action=parse&page=PAGE&prop=wikitext&format=json&formatversion=2`; read `|hdr`, `|hdr notes`, `|ray tracing`.
-- Other stores: match by title through the wiki search; a wrong match can be cleared per game.
+- Steam: `GET /api/appid.php?appid=N` (redirects to the page; by name when the wiki does not know the id), then `GET /w/api.php?action=parse&page=PAGE&prop=wikitext&format=json&formatversion=2`; read `|hdr`, `|hdr notes`, `|ray tracing`.
+- Other stores: match by title through the wiki search. A game whose title leads to another game's page gets an entry in `KNOWN_PAGES`.
 - Suggestions: `true` or `limited` gives "Enable while running"; `false` gives "Do not change"; `hackable` shows notes only. Never applied automatically.
 - Enabled by default; can be turned off in Settings (General). The first-start notice and the README say what is sent.
 
@@ -58,3 +58,15 @@ Code: `crates/huedra-core/src/gameinfo.rs` (`CacheReader`, test `reader_follows_
 
 Verified on this PC (portable copy, a stand-in program added by hand with a crafted cache entry, the status reason showing whether HDR was wanted, the stand-in in front each time): `supported` and `limited` turned HDR on, `hackable` and `not-supported` did not, and with `game_info = false` it did not. With the tray running, changing the entry from `not-supported` to `supported`, and back, changed the next start each time.
 Not verified: a real game PCGamingWiki lists with HDR (the stand-in replaces it).
+
+## Result (2026-12-30) — the right page for each game (#62)
+Code: `crates/huedra-core/src/gameinfo.rs` (`Page`, `best_match`, `parse_candidates`, `KNOWN_PAGES`, `SCHEMA` 3), `crates/huedra-ui/src/lookups.rs` (`lookup`, `find_by_name`). Replaces the search described under phase 3.
+- Before, the first search hit was taken unchecked: Overwatch read the retired 2016 game (no HDR), Counter-Strike 2 read Counter-Strike Online 2, and League of Legends read Song of Nunu, so VAC and Riot Vanguard were missed. Steam games were affected too, since `/api/appid.php` does not know every id its pages list (730 and 2357570, for example).
+- By name: one request (`generator=search`, ten pages with their source), then the page listing the game's Steam id; otherwise the page with the game's title, with or without a suffix such as "(2017)", unless it lists only other Steam ids. Of several such pages the newest game wins, because the search's order changes between requests. Without one, the page with exactly that title is requested. The first hit remains the last resort for other stores only; a Steam game is "not found" instead.
+- Names are sent without ™, ® and ©, with which the search finds nothing. Pages without an infobox (disambiguation pages, most lists) are never used.
+- `KNOWN_PAGES`: Overwatch (`battlenet:prometheus`, `steam:2357570`) reads `Overwatch_2`. That page names no anti-cheat, so Warden, from the 2016 game's page, is used while the field is empty and HDR mods stay blocked.
+- Schema 3 makes every saved entry stale, so wrong matches are replaced the next time the settings window opens.
+
+Verified on this PC (portable copy, settings window on a hidden desktop, starting from the cache 1.4.0 had saved): all 31 installed games were read again; League of Legends changed to its own page with Riot Vanguard, no other saved result changed. Overwatch, through a temporary Battle.net uninstall entry, read `Overwatch_2`: HDR supported, Warden. Live search responses run through `best_match` in the build container: Counter-Strike 2 gave its own page with VAC, Call of Duty on Steam gave Warzone 2.0 by id, and Dead Space, Prey and Resident Evil 4 gave the 2023, 2017 and 2023 games.
+Not verified: an installed copy of Overwatch, from Battle.net or Steam, or of Counter-Strike 2.
+Known: Call of Duty from Battle.net still reads the 2003 game, whose title it has; it needs a `KNOWN_PAGES` entry once its product id is confirmed. An older game that shares its title with a remake gets the remake's page outside Steam.
