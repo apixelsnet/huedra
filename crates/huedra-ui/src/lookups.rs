@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use huedra_core::gameinfo::{self, Cache, GameInfo};
+use huedra_core::gameinfo::{self, Cache, GameInfo, Page};
 use huedra_core::library::GameId;
-use huedra_win::http;
+use huedra_win::http::{self, HttpError};
 
 /// Minimum time between two requests.
 const PACE: Duration = Duration::from_secs(1);
@@ -39,7 +39,7 @@ pub fn spawn(items: Vec<Lookup>, cache_path: PathBuf, deliver: impl Fn(GameInfo)
                 if cache.get(&item.id).is_some_and(|info| !info.is_stale(now)) {
                     continue;
                 }
-                let Some(info) = lookup(&item, now, &mut pacer) else {
+                let Ok(info) = lookup(&item, now, &mut pacer) else {
                     // Network trouble: try again next time, keep going quietly.
                     continue;
                 };
@@ -71,7 +71,7 @@ fn user_agent() -> String {
     )
 }
 
-fn get(path: &str, pacer: &mut Pacer) -> Option<http::Response> {
+fn get(path: &str, pacer: &mut Pacer) -> Result<http::Response, HttpError> {
     pacer.wait();
     http::get(
         gameinfo::HOST,
@@ -79,33 +79,54 @@ fn get(path: &str, pacer: &mut Pacer) -> Option<http::Response> {
         &user_agent(),
         gameinfo::MAX_RESPONSE_BYTES,
     )
-    .ok()
 }
 
-/// One game: find its page (by Steam id, otherwise by title search), then
-/// read the page's HDR fields. `None` means the network failed.
-fn lookup(item: &Lookup, now: u64, pacer: &mut Pacer) -> Option<GameInfo> {
-    let mut page = None;
-    if let Some(app_id) = item.id.steam_app_id() {
+/// The body of a successful response, read with `parse`.
+fn read<T>(response: &http::Response, parse: impl Fn(&str) -> T) -> Option<T> {
+    (response.status == 200).then(|| parse(&String::from_utf8_lossy(&response.body)))
+}
+
+/// One game: finds its page, then reads the page's HDR fields.
+fn lookup(item: &Lookup, now: u64, pacer: &mut Pacer) -> Result<GameInfo, HttpError> {
+    let mut address = gameinfo::known_page(&item.id).map(str::to_owned);
+    if address.is_none()
+        && let Some(app_id) = item.id.steam_app_id()
+    {
         let response = get(&gameinfo::appid_path(app_id), pacer)?;
         if response.status == 200 {
-            page = gameinfo::page_from_url(&response.final_url);
+            address = gameinfo::page_from_url(&response.final_url);
         }
     }
-    if page.is_none() {
-        let response = get(&gameinfo::search_path(&item.name), pacer)?;
-        if response.status == 200 {
-            page = gameinfo::search_result(&String::from_utf8_lossy(&response.body));
+    let page = match address {
+        Some(address) => {
+            let response = get(&gameinfo::wikitext_path(&address), pacer)?;
+            read(&response, gameinfo::parse_page).flatten()
         }
-    }
-    let not_found = GameInfo::not_found(item.id.clone(), now);
-    let Some(page) = page else {
-        return Some(not_found);
+        None => find_by_name(item, pacer)?,
     };
-    let response = get(&gameinfo::wikitext_path(&page), pacer)?;
-    if response.status != 200 {
-        return Some(not_found);
+    Ok(page.map_or_else(
+        || GameInfo::not_found(item.id.clone(), now),
+        |page| page.info(item.id.clone(), now),
+    ))
+}
+
+/// Finds a game's page by name, for other stores and for Steam games whose
+/// id the wiki's lookup does not know: among the first search hits, then the
+/// page with exactly the game's title. The first hit is the last resort, and
+/// never for a Steam game, whose page would list its id.
+fn find_by_name(item: &Lookup, pacer: &mut Pacer) -> Result<Option<Page>, HttpError> {
+    let response = get(&gameinfo::candidates_path(&item.name), pacer)?;
+    let pages = read(&response, gameinfo::parse_candidates).unwrap_or_default();
+    if let Some(page) = gameinfo::best_match(&pages, &item.id, &item.name) {
+        return Ok(Some(page.clone()));
     }
-    let body = String::from_utf8_lossy(&response.body);
-    Some(gameinfo::parse_wikitext(&body, item.id.clone(), page, now).unwrap_or(not_found))
+    let response = get(&gameinfo::title_path(&item.name), pacer)?;
+    let titled = read(&response, gameinfo::parse_page)
+        .flatten()
+        .filter(|page| page.may_be(&item.id));
+    let first = pages
+        .into_iter()
+        .next()
+        .filter(|_| item.id.steam_app_id().is_none());
+    Ok(titled.or(first))
 }
